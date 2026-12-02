@@ -566,6 +566,8 @@ La comparación tiene un límite: ICAM muestra el DIP como está hoy, no como lo
 
 Se abre el Excel conservando formato, hojas y filtros. En cada hoja que tenga en la fila 1 las columnas `Fault Status`, `DIP Open Audit User` y `DIP Closed Audit User` quedan solo las filas pendientes: ACTV, ACTIVE, OPEN, IN WORK o PAUSE sin `DIP Open Audit User`, que les falta la auditoría de apertura, y COMPLETE sin `DIP Closed Audit User`, que les falta la de cierre. Se aceptan también etiquetas como "ACTV (Active)" e "IN WORK (In Work)". Todo lo demás se borra, incluidos otros estados. La copia se guarda como `filtered/<nombre> FILTERED.xlsx` dentro de la carpeta del original; crea `filtered` si falta y reemplaza la copia si ya existía. La consola dice cuántas filas quedaron por hoja. Si ninguna hoja tiene esas columnas, se detiene con un error.
 
+`--complete-sin-auditoria` deja solo las filas `COMPLETE` sin la marca `DIP OPEN - RT AUDIT COMPLETED` ni `DIP CLOSED - RT AUDIT COMPLETED`. Busca las marcas en `Technical Reference` y en las columnas del mismo nombre del reporte `DIPs Audit`, cuando estén presentes. Basta una marca de cualquiera de las dos etapas para excluir la fila. `filtrar.bat` guarda la copia en `salida/` junto al original (en `pruebas/salida/` para entradas dentro de `pruebas/`). `auditar.bat` guarda la copia en la carpeta de resultados configurada y audita los DIPs seleccionados. El filtro usa los datos del Excel de entrada.
+
 ## Con ICAM y sin ICAM
 
 Sin `--icam` la corrida tarda segundos en vez de minutos, pero revisa menos y deja más verificaciones manuales:

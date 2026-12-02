@@ -150,7 +150,7 @@ def _numero(texto: str) -> float | None:
 
 _DUE_USO = re.compile(r"^(-?[\d.,]+)\s*([A-Z]+)")
 _FECHA_ICAM = re.compile(r"\d{2}-[A-Z]{3}-\d{4}(?:\s+\d{2}:\d{2}\s+UTC)?")
-_MARCA_AUDITORIA = re.compile(r"RT AUDIT COMPLETED", re.I)
+MARCA_AUDITORIA = re.compile(r"\bRT\s+AUDIT\s+COMPLETED\b", re.I)
 _DISCREPANCIA_AUDITOR = re.compile(r"^\s*DIP\s+DISCREPANCY\s+FOUND\s*:?\s*", re.I)
 
 
@@ -302,11 +302,12 @@ def leer_ficha(secciones: dict, barcode: str = "", titulo: str = "") -> FichaICA
         if not nombre:
             continue
         # La marca del auditor puede venir como AUDITDIP, AUDITTR o sin tipo.
-        marca = tipo.upper().startswith("AUDIT") or _MARCA_AUDITORIA.search(nombre)
+        completada = MARCA_AUDITORIA.search(nombre)
+        marca = tipo.upper().startswith("AUDIT") or completada
         (f.marcas_auditoria if marca else documentos).append(nombre)
         if tipo.upper() == "AUDITDIP":
             f.marcas_auditdip.append(nombre)
-        if marca and _MARCA_AUDITORIA.search(nombre):
+        if completada:
             descripcion = _celda(fila, enc.index("Description")) if "Description" in enc else ""
             f.auditoria_manual.append(_veredicto(nombre, descripcion))
     f.auditoria_manual.sort(key=lambda v: not v.startswith("Apertura"))  # apertura primero

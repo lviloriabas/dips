@@ -37,6 +37,7 @@ from .auditor import CORREGIDO_EN_CIERRE, RAIZ, Auditor, cargar_configuracion
 from .benchmark import DATOS as DATOS_BENCHMARK
 from .cargador import ErrorCarga
 from .extractor_icam import ErrorExtraccion, sesion_edge
+from .filtrar import AYUDA_COMPLETE_SIN_AUDITORIA, OPCION_COMPLETE_SIN_AUDITORIA, filtrar
 from .referencias import ErrorCatalogo
 from .reglas import EXTENSION, POSIBLE_DISCREPANCIA, SIN_FUENTE
 
@@ -386,25 +387,33 @@ def cmd_comparar(args, config) -> int:
     return 0
 
 
-def _pendientes(args) -> None:
-    """--pendientes: auditar solo los DIPs a los que les falta la auditoría manual."""
-    from .filtrar import filtrar
-
+def _filtrar_entrada(args, config) -> bool:
+    completos = args.complete_sin_auditoria
     try:
-        salida, resumen = filtrar(Path(args.archivo))
+        salida, resumen = filtrar(Path(args.archivo), complete_sin_auditoria=completos,
+                                  carpeta_salida=config["carpeta_salida"] if completos else None)
     except (ValueError, OSError) as e:
-        raise SystemExit(f"--pendientes: {e}")
+        opcion = OPCION_COMPLETE_SIN_AUDITORIA if completos else "--pendientes"
+        raise SystemExit(f"{opcion}: {e}") from e
     detalle = "\n".join(f"{hoja}: {quedan} de {total} filas" for hoja, (quedan, total) in resumen.items())
+    titulo = "DIPs COMPLETE sin marcas de auditoría" if completos else "Solo DIPs pendientes de auditar"
     consola.print(Panel.fit(f"{detalle}\n[bold]Archivo filtrado:[/] {salida}",
-                            title="Solo DIPs pendientes de auditar", border_style="cyan"))
+                            title=titulo, border_style="cyan"))
     args.archivo = str(salida)
+    if completos:
+        if args.hoja and args.hoja not in resumen:
+            raise ValueError(f"La hoja {args.hoja!r} no se pudo filtrar por marcas de auditoría.")
+        if not args.hoja:
+            args.hoja = next((hoja for hoja, (quedan, _) in resumen.items() if quedan), None)
+        return args.hoja is not None and resumen[args.hoja][0] > 0
+    return True
 
 
 def cmd_auditar(args, config) -> int:
     inicio = time.perf_counter()
     tiempos: dict[str, float] = {}
-    if args.pendientes:
-        _pendientes(args)
+    if (args.pendientes or args.complete_sin_auditoria) and not _filtrar_entrada(args, config):
+        return 0
     if args.icam and not args.datos_icam:
         args.datos_icam = str(_extraer_icam(config, Path(args.archivo), args.hoja,
                                                vigencia=_vigencia(config, args)))
@@ -611,10 +620,12 @@ def main(argv: list[str] | None = None) -> int:
                    help="Leer en ICAM todos los DIPs, aunque se hayan leído hace menos de 1 hora")
     a.add_argument("--datos-icam", metavar="RUTA", help="CSV o Excel con datos extraídos de ICAM por barcode "
                                   "(columnas barcode y technical_references; description opcional)")
-    a.add_argument("--pendientes", action="store_true",
-                   help="Filtrar antes el Excel (copia en la subcarpeta 'filtered' del original) y auditar "
-                        "solo los DIPs ACTV, ACTIVE, OPEN, IN WORK o PAUSE sin 'DIP Open Audit User' "
-                        "y COMPLETE sin 'DIP Closed Audit User' (sin esta opción, se auditan todos)")
+    filtros = a.add_mutually_exclusive_group()
+    filtros.add_argument("--pendientes", action="store_true",
+                         help="Filtrar antes el Excel (copia en la subcarpeta 'filtered' del original) y "
+                              "auditar solo los DIPs ACTV, ACTIVE, OPEN, IN WORK o PAUSE sin "
+                              "'DIP Open Audit User' y COMPLETE sin 'DIP Closed Audit User'")
+    filtros.add_argument(OPCION_COMPLETE_SIN_AUDITORIA, action="store_true", help=AYUDA_COMPLETE_SIN_AUDITORIA)
     a.add_argument("-n", "--sin-excel", action="store_true", help="Solo mostrar en consola")
     a.add_argument("--max-filas", type=int, default=40, help="Filas a mostrar en consola")
     _argumentos_categorias(a)

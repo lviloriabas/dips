@@ -46,6 +46,8 @@ auditar.bat "DIPs Audit (23SEP2026).xlsx" --categorias "Incorrect DIP Interval" 
 auditar.bat "DIPs Audit (23SEP2026).xlsx" --excluir-categorias "Missing S/N"
 auditar.bat "DIPs Audit (23SEP2026).xlsx" --tipos-dip Others
 auditar.bat "DIPs Audit (23SEP2026).xlsx" --pendientes
+filtrar.bat "DIPs Audit (23SEP2026).xlsx" --complete-sin-auditoria
+auditar.bat "DIPs Audit (23SEP2026).xlsx" --complete-sin-auditoria
 comparar.bat "DIPs Audit (23SEP2026).xlsx" -i -e RIR
 ```
 
@@ -55,7 +57,8 @@ comparar.bat "DIPs Audit (23SEP2026).xlsx" -i -e RIR
 | `--referencias XLSX/PDF/URL` | Usar otra tabla de referencias local o un enlace de SharePoint. El PDF debe contener texto seleccionable y las nueve columnas de `References` en una misma tabla |
 | `--no-cache` | Leer en ICAM todos los DIPs, aunque se hayan leído hace menos de 1 hora (por defecto se usa lo guardado en `data/icam.json`) |
 | `--datos-icam RUTA` | Usar datos de ICAM ya extraídos (`data/icam.json` o CSV), sin leer ICAM |
-| `--pendientes` | Auditar solo los DIPs ACTV, ACTIVE, OPEN, IN WORK o PAUSE sin `DIP Open Audit User` y COMPLETE sin `DIP Closed Audit User`. Antes crea `filtered/... FILTERED.xlsx` dentro de la carpeta del original, como `filtrar.bat` (sin esta opción, se auditan todos) |
+| `--pendientes` | Auditar solo los DIPs ACTV, ACTIVE, OPEN, IN WORK o PAUSE sin `DIP Open Audit User` y COMPLETE sin `DIP Closed Audit User`. Antes crea `filtered/... FILTERED.xlsx` dentro de la carpeta del original, como `filtrar.bat` |
+| `--complete-sin-auditoria` | Seleccionar solo los DIPs `COMPLETE` sin marca `DIP OPEN - RT AUDIT COMPLETED` ni `DIP CLOSED - RT AUDIT COMPLETED`. Lee `Technical Reference` o las columnas de marcas del reporte `DIPs Audit`. Crea `salida/... COMPLETE SIN AUDITORIA.xlsx`. Funciona con `filtrar.bat` y `auditar.bat`. |
 | `-j`, `--hoja NOMBRE` | Hoja a leer (por defecto, la que tiene `Fault Barcode`) |
 | `-f`, `--fecha "AAAA-MM-DD HH:MM"` | Auditar a esa fecha y hora |
 | `-n`, `--sin-excel` | Resultado solo en consola |

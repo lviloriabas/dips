@@ -69,6 +69,36 @@ def test_estados_abiertos_en_auditoria_normal_y_filtrada(tmp_path, estado, filtr
     wb.close()
 
 
+@pytest.mark.parametrize("marca_en_todos", [False, True])
+def test_auditar_complete_sin_marcas(tmp_path, monkeypatch, config, marca_en_todos):
+    encabezado = [*ENCABEZADO_ENTRADA, "Technical References"]
+    entrada = crear_export(tmp_path / "entrada.xlsx", [[*FILAS[3], None]], encabezado=encabezado)
+    wb = openpyxl.load_workbook(entrada)
+    ws = wb.create_sheet("Complete")
+    ws.append(encabezado)
+    cerrado = list(FILAS[3])
+    cerrado[6] = "COMPLETE"
+    marca = "DIP OPEN - RT AUDIT COMPLETED"
+    ws.append([*cerrado, marca])
+    cerrado[0] = "C2"
+    ws.append([*cerrado, marca if marca_en_todos else None])
+    wb.save(entrada)
+    wb.close()
+    carpeta_salida = tmp_path / "salida"
+    monkeypatch.setattr("dips_audit.__main__.cargar_configuracion",
+                        lambda _: {**config, "carpeta_salida": carpeta_salida})
+    reporte = carpeta_salida / "reporte.xlsx"
+
+    assert main(["auditar", str(entrada), "--complete-sin-auditoria", "--salida", str(reporte)]) == 0
+
+    assert (carpeta_salida / "entrada COMPLETE SIN AUDITORIA.xlsx").exists()
+    assert reporte.exists() is not marca_en_todos
+    if reporte.exists():
+        wb = openpyxl.load_workbook(reporte)
+        assert [r[0] for r in wb["Auditoría"].iter_rows(min_row=2, values_only=True)] == ["C2"]
+        wb.close()
+
+
 @pytest.mark.parametrize("estado", ["IN WORK", "PAUSE"])
 def test_dip_creado_por_error_sigue_abierto(auditor, tmp_path, estado):
     fila = list(FILAS[0])

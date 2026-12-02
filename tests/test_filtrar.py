@@ -1,7 +1,9 @@
+from datetime import datetime
+
 from openpyxl import Workbook, load_workbook
 import pytest
 
-from dips_audit.filtrar import filtrar, pendiente, ruta_salida
+from dips_audit.filtrar import filtrar, main, pendiente, ruta_salida
 
 ENCABEZADO = ["Fault Barcode", "Fault Status", "DIP Open Audit User", "DIP Closed Audit User"]
 
@@ -78,3 +80,71 @@ def test_filtrar_reutiliza_carpeta_y_actualiza_copia(tmp_path):
     copia = load_workbook(salida)
     assert copia.active.max_row == 3
     copia.close()
+
+
+def test_filtrar_complete_sin_marcas_del_export(tmp_path):
+    entrada = tmp_path / "DIPs Audit.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "ACTV"
+    encabezado = [*ENCABEZADO, "DIP Open - RT Audit Completed", "DIP Closed - RT Audit Completed"]
+    ws.append(encabezado)
+    ws.append(["A1", "ACTV"])
+    ws = wb.create_sheet("COMPLETE")
+    ws.append(encabezado)
+    marca = datetime(2026, 10, 22, 15, 30)
+    ws.append(["C1", "COMPLETE", None, None, marca, None])
+    ws.append(["C2", "COMPLETE", None, None, None, marca])
+    ws.append(["C3", "COMPLETE", None, None, marca, marca])
+    ws.append(["C4", "complete (Complete)", "AUDITOR", "AUDITOR", " ", None])
+    ws.auto_filter.ref = "A1:F5"
+    ws.auto_filter.add_filter_column(1, ["ACTV"])
+    ws.row_dimensions[2].hidden = True
+    ws.row_dimensions[5].hidden = True
+    wb.save(entrada)
+
+    assert main([str(entrada), "--complete-sin-auditoria"]) == 0
+
+    salida = tmp_path / "salida" / "DIPs Audit COMPLETE SIN AUDITORIA.xlsx"
+    copia = load_workbook(salida)
+    assert copia["ACTV"].max_row == 1
+    assert copia.active.title == "COMPLETE"
+    assert [r[0] for r in copia.active.iter_rows(min_row=2, values_only=True)] == ["C4"]
+    assert copia.active.auto_filter.ref == "A1:F2"
+    assert not copia.active.auto_filter.filterColumn
+    assert not copia.active.row_dimensions[2].hidden
+    copia.close()
+
+
+@pytest.mark.parametrize("columna", ["Technical Reference", "technical references"])
+def test_filtrar_complete_sin_marcas_en_referencia_tecnica(tmp_path, columna):
+    entrada = tmp_path / "reporte.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Fault Barcode", "Fault Status", columna])
+    ws.append(["C1", "COMPLETE", "AMM 35-11-01\nDIP OPEN - RT AUDIT COMPLETED"])
+    ws.append(["C2", "COMPLETE", "dip closed - rt\u00a0audit completed"])
+    ws.append(["C3", "COMPLETE", "AMM 35-11-01"])
+    ws.append(["C4", "COMPLETE", None])
+    ws.append(["O1", "OPEN", None])
+    wb.create_sheet("Notas").append(["conservar"])
+    wb.save(entrada)
+
+    salida, resumen = filtrar(entrada, complete_sin_auditoria=True)
+
+    assert resumen == {"Sheet": (2, 5)}
+    copia = load_workbook(salida)
+    assert [r[0] for r in copia.active.iter_rows(min_row=2, values_only=True)] == ["C3", "C4"]
+    assert copia["Notas"]["A1"].value == "conservar"
+    copia.close()
+
+
+def test_filtrar_complete_requiere_columnas_de_marcas(tmp_path):
+    entrada = tmp_path / "reporte.xlsx"
+    wb = Workbook()
+    wb.active.append([*ENCABEZADO, "DIP Open - RT Audit Completed"])
+    wb.active.append(["C1", "COMPLETE"])
+    wb.save(entrada)
+
+    with pytest.raises(ValueError, match="Technical Reference.*DIP Closed - RT Audit Completed"):
+        filtrar(entrada, complete_sin_auditoria=True)
