@@ -449,6 +449,16 @@
   referencias: ["P-STATIC BONDING JUMPER BROKEN (NOSE WHEEL WELL DOOR)"]
   requiere: [[BONDING JUMPER, BONDING JUMPERS, P STATIC, STATIC BONDING]]
 
+- id: CARGO_NET
+  nombre: CARGO NET
+  referencias: ["CARGO NET"]
+  requiere: [[CARGO], [NET, NETS]]
+
+- id: FWD_NET
+  nombre: FWD NET
+  referencias: ["FWD NET"]
+  requiere: [[FWD, FORWARD], [NET, NETS]]
+
 # --- Powerplant y Structures ----------------------------------------------------------------
 # Filas de la tabla con TYPE POWERPLANT o STRUCTURES.
 
