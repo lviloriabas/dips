@@ -179,18 +179,19 @@ def test_ta_segun_mmel_es_revisar(catalogo):
     assert catalogo.por_id("AHM_TAILSKID").ta_segun_manual == "MMEL 32-71-01"
 
 
-def test_pdf_de_referencias_con_tabla_de_texto(tmp_path):
+@pytest.mark.parametrize("tipo", ["OTHERS", "STRUCTURES, OTHERS", "ALL"])
+def test_pdf_de_referencias_con_tabla_de_texto(tmp_path, tipo):
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
     from dips_audit.referencias import cargar_referencias
 
-    ancho = [12, 14, 6, 9, 28, 17, 35, 16]
+    ancho = [23, 14, 6, 9, 28, 17, 35, 16]
     def linea(valores):
         return "".join(f"{v:<{n}}" for v, n in zip(valores, ancho)) + valores[-1]
 
     cabecera = linea(["TYPE", "AREA", "ATA", "FLEET", "DESCRIPTION", "PARENT ASSY",
                       "REFERENCES", "TA", "RIR"])
-    fila = linea(["OTHERS", "FDR", "31", "ALL", "FDR REPORT", "AIRCRAFT",
+    fila = linea([tipo, "FDR", "31", "ALL", "FDR REPORT", "AIRCRAFT",
                   "AMM 31-31-00-000-801", "30 DAYS", "7 DAYS"])
     writer = PdfWriter()
     page = writer.add_blank_page(width=1500, height=400)
@@ -206,4 +207,4 @@ def test_pdf_de_referencias_con_tabla_de_texto(tmp_path):
     writer.write(ruta)
     [ref] = cargar_referencias(ruta)
     assert (ref.tipo, ref.ata, ref.descripcion, ref.ta, ref.rir) == (
-        "OTHERS", 31, "FDR REPORT", "30 DAYS", "7 DAYS")
+        tipo, 31, "FDR REPORT", "30 DAYS", "7 DAYS")

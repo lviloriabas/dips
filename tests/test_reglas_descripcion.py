@@ -264,8 +264,9 @@ def test_parent_de_la_fila_powerplant(catalogo, ctx):
 
 # --- Referencia técnica ---------------------------------------------------------------------
 
-def _referencia(auditor, ctx, nombre, descripcion, cargada="", adjuntos=("captura.png",)):
-    dip = hacer_dip(nombre=nombre, descripcion=descripcion, referencia_tecnica=cargada,
+def _referencia(auditor, ctx, nombre, descripcion, cargada="", adjuntos=("captura.png",),
+                tipo="Others"):
+    dip = hacer_dip(tipo=tipo, nombre=nombre, descripcion=descripcion, referencia_tecnica=cargada,
                     adjuntos=list(adjuntos), datos_referencia=True)
     r = ResultadoReglas()
     auditor._referencia_tecnica(dip, auditor._asociar(dip), ctx, r)
@@ -279,7 +280,8 @@ def test_referencia_distinta_segun_lo_que_pide_la_tabla(auditor, ctx):
     assert h.get("referencia_tecnica_distinta") == "POSIBLE DISCREPANCIA"
     # El DIP cita la ECRA que lo originó y la tabla da la AMM del procedimiento: OK.
     h = _referencia(auditor, ctx, "DIP - ENGINE #2 WATER WASH",
-                    "PERFORM ENGINE WATER WASH IAW ECRA 7200-0641C IN NO MORE THAN 100FH,50FC OR 10 DAYS")
+                    "PERFORM ENGINE WATER WASH IAW ECRA 7200-0641C IN NO MORE THAN 100FH,50FC OR 10 DAYS",
+                    tipo="Powerplant")
     assert h.get("referencia_tecnica_distinta") == "OK"
 
 
@@ -308,7 +310,8 @@ def test_la_task_card_es_referencia_tecnica(auditor, ctx):
 
 def test_la_descripcion_manda_sobre_una_referencia_cargada_de_otro_item(auditor, ctx):
     """T40S009GSNA: mensaje LONG TIME con la AMM del EGT cargada en Technical References."""
-    dip = hacer_dip(nombre="DIP-MSG NBR 78-21491 THE R REVERSER SLEEVE POSITION SIGNAL IS OUT OF RANGE",
+    dip = hacer_dip(tipo="Powerplant",
+                    nombre="DIP-MSG NBR 78-21491 THE R REVERSER SLEEVE POSITION SIGNAL IS OUT OF RANGE",
                     descripcion="FOUND ENGINE #1 LONG TIME MESSAGE 78-21491. THIS ITEM ENTER IN DIP TO "
                                 "INSPECT WITHIN 200 FLIGHT HOURS AND CORRECT WITHIN 400 FLIGHT HOURS.",
                     referencia_tecnica="AMM TASK 73-21-00-740-803-F00 REV 90")

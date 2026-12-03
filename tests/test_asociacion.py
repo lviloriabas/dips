@@ -124,7 +124,8 @@ def test_asociacion_por_la_descripcion(auditor):
 
 def test_asociacion_por_el_nombre_y_la_descripcion_juntos(auditor):
     """T40S009GJV2: el nombre dice la ventana y la descripción el sellante."""
-    dip = hacer_dip(nombre="STRUCTURE - OPEN DIP FOR FLIGHT COMPARTMENT AND CONTROL CABIN "
+    dip = hacer_dip(tipo="Structures",
+                    nombre="STRUCTURE - OPEN DIP FOR FLIGHT COMPARTMENT AND CONTROL CABIN "
                            "WINDOWS R/H #1",
                     descripcion="If you must send the airplane before the sealant fully cures, "
                                 "do the step that follows")
@@ -166,4 +167,62 @@ def test_similares_en_tabla_detecta_otro_tipo(catalogo):
     similares = similares_en_tabla("DIP - E1 PRIMARY EXHAUST NOZZLE WITH OVERHEATING EVIDENCE",
                                    catalogo)
     assert similares and similares[0][0].tipo == "POWERPLANT"
+
+
+def test_aplicabilidad_de_las_filas_del_excel(config, tmp_path):
+    from openpyxl import Workbook
+
+    from dips_audit.auditor import Auditor
+    from dips_audit.reglas import ResultadoReglas, regla_parent_assy
+
+    wb = Workbook()
+    hoja = wb.active
+    hoja.title = "References"
+    hoja.append(["TYPE", "AREA", "ATA", "FLEET", "DESCRIPTION", "PARENT ASSY",
+                 "REFERENCES", "TA", "RIR"])
+    hoja.append([" structures , Others ", "TEST", 53, "ALL", "PANEL SKIN",
+                 " all ", "AMM 53-10-00-200-801", "15 DAYS", ""])
+    hoja.append(["POWERPLANT", "TEST", 53, "ALL", "PANEL CORE",
+                 "ENGINE", "AMM 53-10-00-200-802", "5 DAYS", ""])
+    hoja.append(["ALL", "TEST", 53, "ALL", "FRAME BRACKET",
+                 "AIRCRAFT", "AMM 53-20-00-200-801", "20 DAYS", ""])
+    ruta = tmp_path / "referencias.xlsx"
+    wb.save(ruta)
+    catalogo = tmp_path / "catalogo.yaml"
+    catalogo.write_text(
+        "- id: PANEL\n  referencias: [PANEL SKIN, PANEL CORE]\n  requiere: [[PANEL]]\n",
+        encoding="utf-8",
+    )
+    auditor = Auditor({**config, "referencias": ruta, "catalogo": catalogo})
+
+    for tipo in ("Structures", "OTHERS"):
+        por_nombre = auditor._asociar(hacer_dip(tipo=tipo, nombre="PANEL"))
+        assert por_nombre.entrada.id == "PANEL"
+        assert [fila.ta for fila in por_nombre.entrada.referencias] == ["15 DAYS"]
+        por_codigo = auditor._asociar(hacer_dip(tipo=tipo, nombre="DAMAGE",
+                                                referencia_tecnica="AMM 53-10-00-200-801"))
+        assert por_codigo.metodo == "REF_TECNICA" and por_codigo.entrada is por_nombre.entrada
+        por_descripcion = auditor._asociar(hacer_dip(tipo=tipo, nombre="DAMAGE",
+                                                     descripcion="INSPECT PANEL"))
+        assert por_descripcion.metodo == "DESCRIPCION" and por_descripcion.entrada is por_nombre.entrada
+        for parent in ("AIRCRAFT", "ENGINE", ""):
+            resultado = ResultadoReglas()
+            regla_parent_assy(hacer_dip(parent_tipo=parent), por_nombre.entrada,
+                              auditor.contexto(), resultado)
+            assert not resultado.hallazgos and not resultado.manuales
+
+    motor = auditor._asociar(hacer_dip(tipo="Powerplant", nombre="PANEL"))
+    assert [fila.ta for fila in motor.entrada.referencias] == ["5 DAYS"]
+    excluida = auditor._asociar(hacer_dip(tipo="Powerplant", nombre="DAMAGE",
+                                         descripcion="IAW AMM 53-10-00-200-801"))
+    assert excluida.entrada is None
+    codigo_incorrecto = hacer_dip(tipo="Structures", nombre="PANEL", datos_referencia=True,
+                                  referencia_tecnica="AMM 53-10-00-200-802")
+    resultado = ResultadoReglas()
+    auditor._referencia_tecnica(codigo_incorrecto, auditor._asociar(codigo_incorrecto),
+                                auditor.contexto(), resultado)
+    assert any(h.codigo == "referencia_tecnica_equivocada" for h in resultado.hallazgos)
+    for tipo in ("Structures", "Others", "Powerplant", "Avionics"):
+        universal = auditor._asociar(hacer_dip(tipo=tipo, nombre="FRAME BRACKET"))
+        assert universal.entrada.referencias[0].tipo == "ALL"
 

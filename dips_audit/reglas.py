@@ -822,6 +822,8 @@ def regla_sn_consistente(dip: dict, ctx: Contexto, r: ResultadoReglas,
 def regla_parent_assy(dip: dict, entrada: EntradaCatalogo, ctx: Contexto,
                       r: ResultadoReglas) -> None:
     esperado = entrada.parent_assy
+    if "ALL" in esperado:
+        return
     actual = dip["parent_tipo"]
     # El texto del DIP puede cambiar el Parent Assembly de la tabla: un mensaje LONG TIME
     # va en el motor, salvo el del reversor (REVERSER), que va en el avión.

@@ -19,7 +19,7 @@ from .referencia_tecnica import (IndiceReferencias, buscar_referencia, cita_barc
                                  sin_task_cards)
 from .rir import requerido as rir_requerido, solo_rir
 from .rir import revisar as revisar_rir
-from .referencias import Catalogo, EntradaCatalogo, cargar_catalogo, cargar_referencias
+from .referencias import Catalogo, EntradaCatalogo, cargar_catalogos_por_tipo, cargar_referencias
 from .reglas_descripcion import buscar_parent_distinto_de_pares, revisar_descripcion
 from .reglas import (ACTIVOS, EXTENSION, MOSTRAR_SEVERIDAD, ORDEN_SEVERIDAD, POSIBLE_DISCREPANCIA,
                      REVISAR, SEVERIDAD_SIN_FUENTE, SIN_FUENTE, Contexto, Hallazgo, auditar_dip, buscar_duplicados,
@@ -87,8 +87,12 @@ class Auditor:
         self.fecha_auditoria = fecha_auditoria or datetime.now().replace(second=0, microsecond=0)
         referencias = cargar_referencias(config["referencias"], config.get("hoja_referencias",
                                                                              "References"))
-        self.catalogo: Catalogo = cargar_catalogo(config["catalogo"], referencias)
-        self.indice_referencias = IndiceReferencias.desde_catalogo(self.catalogo)
+        catalogos = cargar_catalogos_por_tipo(config["catalogo"], referencias)
+        self._referencias_por_tipo = {
+            tipo: (catalogo, IndiceReferencias.desde_catalogo(catalogo))
+            for tipo, catalogo in catalogos.items()
+        }
+        self.catalogo, self.indice_referencias = self._referencias_por_tipo[""]
         # Tipos de DIP que se auditan; None = todos.
         tipos = config.get("tipos_auditados")
         self.tipos = {str(t).upper() for t in tipos} if tipos else None
@@ -106,6 +110,10 @@ class Auditor:
 
     def contexto(self, fecha: datetime | date | None = None) -> Contexto:
         return Contexto(fecha_referencia=fecha or self.fecha_auditoria, **self._ctx_base)
+
+    def _referencias_para(self, dip: dict) -> tuple[Catalogo, IndiceReferencias]:
+        tipo = (dip.get("tipo") or "").strip().upper()
+        return self._referencias_por_tipo.get(tipo, self._referencias_por_tipo["ALL"])
 
     def auditar_archivo(self, ruta: Path, hoja: str | None = None,
                         icam: Path | None = None) -> ResultadoAuditoria:
@@ -180,7 +188,7 @@ class Auditor:
                 if asoc.metodo == "AMBIGUA":
                     motivo = f"varias referencias posibles ({', '.join(asoc.candidatos[:3])})"
                 else:
-                    motivo = "no está en la tabla de referencias"
+                    motivo = "no se encontró una referencia aplicable en la tabla"
                 similares = similares_en_tabla(dip["nombre"], self.catalogo)
                 pista = "; ".join(f"'{f.descripcion}' ({f.tipo}, fila {f.fila})"
                                   for f, _ in similares)
@@ -188,8 +196,9 @@ class Auditor:
                           f"{SIN_FUENTE}: {motivo}.")
                 if pista:
                     r.manuales.append(f"Parecido en la tabla: {pista}.")
-                otros_tipos = {f.tipo for f, p in similares
-                               if p >= 90 and f.tipo.upper() != (dip["tipo"] or "").upper()}
+                otros_tipos = {tipo for f, p in similares
+                               if p >= 90 and not f.aplica_a(dip["tipo"] or "")
+                               for tipo in f.tipos}
                 if otros_tipos and dip["tipo"]:
                     r.agregar(ctx, "tipo_dip_distinto_a_referencia", "Incorrect DIP Type",
                               f"Abierto como {dip['tipo']}; parece {'/'.join(sorted(otros_tipos))}.")
@@ -257,8 +266,8 @@ class Auditor:
         dip["referencia_encontrada"] = "; ".join(x for x in dict.fromkeys(evidencia) if x)
         if not referencia_y_adjunto_exigibles(dip):
             return
-        esperada = (self.indice_referencias.por_entrada.get(asoc.entrada.id)
-                    if asoc.entrada else None)
+        _, indice = self._referencias_para(dip)
+        esperada = indice.por_entrada.get(asoc.entrada.id, set()) if asoc.entrada else set()
         corresponde = f" Corresponde {', '.join(sorted(esperada))}." if esperada else ""
         if not (cargadas or adjuntos or encontrada.manual):
             if adjuntos is None:  # sin datos de ICAM no se sabe si hay captura adjunta
@@ -295,7 +304,8 @@ class Auditor:
                                           descripcion, accion or "") if x.strip())
             if not extraer_codigos(texto):
                 return  # sin número de tarea que comparar con la tabla
-            revision = revisar(texto, asoc.entrada, self.catalogo, self.indice_referencias)
+            revision = revisar(texto, asoc.entrada, self.catalogo, self.indice_referencias,
+                               esperados=esperada)
             if revision and revision.codigo and revision.codigo != "sin_referencia_tecnica":
                 severidad = None
                 if revision.codigo == "referencia_tecnica_distinta":
@@ -368,18 +378,19 @@ class Auditor:
 
         Las task cards JIC de la descripción no cuentan: son la tarea donde se encontró la
         falla, no la fuente del DIP."""
-        a = asociar(dip["nombre"], self.catalogo)
+        catalogo, indice = self._referencias_para(dip)
+        a = asociar(dip["nombre"], catalogo)
         if a.entrada is not None:
             return a
         # Una SRM (53-00-01) es un capítulo de daños admisibles, no un ítem: no asocia.
         codigos = [c for c in extraer_codigos(dip.get("referencia_tecnica")) if not c.startswith("SRM")]
-        entrada = asociar_por_codigos(codigos, self.catalogo, self.indice_referencias)
+        entrada = asociar_por_codigos(codigos, catalogo, indice)
         descripcion = sin_task_cards(dip.get("descripcion"))
         citados = [c for c in extraer_codigos(descripcion) if not c.startswith("SRM")]
-        d = asociar(f"{dip['nombre'] or ''} {descripcion}", self.catalogo, aproximada=False)
+        d = asociar(f"{dip['nombre'] or ''} {descripcion}", catalogo, aproximada=False)
         por_descripcion = None
         if d.entrada:
-            esperados = self.indice_referencias.por_entrada.get(d.entrada.id, set())
+            esperados = indice.por_entrada.get(d.entrada.id, set())
             if not citados or not esperados or esperados & set(citados):
                 por_descripcion = d.entrada
         # Si la referencia cargada es de un ítem y la descripción dice otro, manda la
@@ -390,7 +401,7 @@ class Auditor:
                               candidatos=a.candidatos)
         if por_descripcion:
             return Asociacion(por_descripcion, "DESCRIPCION", candidatos=a.candidatos)
-        entrada = asociar_por_codigos(citados, self.catalogo, self.indice_referencias)
+        entrada = asociar_por_codigos(citados, catalogo, indice)
         if entrada:
             return Asociacion(entrada, "REF_TECNICA",
                               detalle=", ".join(citados) + " (en la descripción)",

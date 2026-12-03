@@ -51,6 +51,14 @@ class FilaReferencia:
     rir: str
     notas: str = ""
 
+    @property
+    def tipos(self) -> set[str]:
+        return _separar_tipos(self.tipo)
+
+    def aplica_a(self, tipo_dip: str) -> bool:
+        tipos = self.tipos
+        return not tipos or "ALL" in tipos or tipo_dip.strip().upper() in tipos
+
 
 @dataclass
 class Variante:
@@ -167,6 +175,11 @@ def _texto(v: object) -> str:
 
 _COLUMNAS = ["TYPE", "AREA", "ATA", "FLEET", "DESCRIPTION", "PARENT ASSY",
              "REFERENCES", "TA", "RIR"]
+_TIPOS_PDF = {"OTHERS", "POWERPLANT", "STRUCTURES", "ALL"}
+
+
+def _separar_tipos(texto: str) -> set[str]:
+    return {tipo for parte in texto.split(",") if (tipo := parte.strip().upper())}
 
 
 def _filas_pdf(ruta: Path) -> list[tuple]:
@@ -202,8 +215,8 @@ def _filas_pdf(ruta: Path) -> list[tuple]:
             celdas = [linea[posiciones[i]:posiciones[i + 1]].strip()
                       for i in range(len(posiciones) - 1)]
             celdas.append(linea[posiciones[-1]:].strip())
-            tipo = celdas[0].upper()
-            if tipo in {"OTHERS", "POWERPLANT", "STRUCTURES"} and celdas[4]:
+            tipos = _separar_tipos(celdas[0])
+            if tipos and tipos <= _TIPOS_PDF and celdas[4]:
                 actual = celdas
                 filas.append(tuple(actual))
             elif actual is not None and not celdas[0] and any(celdas[1:]):
@@ -323,6 +336,23 @@ class Catalogo:
 def cargar_catalogo(ruta_catalogo: Path, referencias: list[FilaReferencia],
                     tipo: str = "OTHERS") -> Catalogo:
     datos = yaml.safe_load(Path(ruta_catalogo).read_text(encoding="utf-8")) or []
+    return _cargar_catalogo(datos, referencias, tipo)
+
+
+def cargar_catalogos_por_tipo(ruta_catalogo: Path, referencias: list[FilaReferencia]
+                              ) -> dict[str, Catalogo]:
+    """Catálogo completo para DIPs sin tipo y catálogos con solo las filas aplicables."""
+    datos = yaml.safe_load(Path(ruta_catalogo).read_text(encoding="utf-8")) or []
+    catalogos = {"": _cargar_catalogo(datos, referencias, "OTHERS")}
+    tipos = {"ALL"}.union(*(fila.tipos for fila in referencias))
+    for tipo_dip in tipos:
+        aplicables = [fila for fila in referencias if fila.aplica_a(tipo_dip)]
+        catalogos[tipo_dip] = _cargar_catalogo(datos, aplicables, "OTHERS")
+    return catalogos
+
+
+def _cargar_catalogo(datos: list[dict], referencias: list[FilaReferencia],
+                     tipo: str) -> Catalogo:
     por_descripcion = {normalizar(r.descripcion): r for r in referencias}
     entradas: list[EntradaCatalogo] = []
     advertencias: list[str] = []
@@ -398,7 +428,7 @@ def cargar_catalogo(ruta_catalogo: Path, referencias: list[FilaReferencia],
                 f"Fila {r.fila} sin entrada en el catálogo ({r.tipo}): {r.descripcion}. Se "
                 f"reconoce por su referencia técnica o si el DIP tiene estas palabras: "
                 f"{', '.join(g[0] for g in entrada.requiere) or '-'}.")
-        if r.tipo == tipo and r.ata is None:
+        if tipo in r.tipos and r.ata is None:
             advertencias.append(f"Referencia sin ATA (fila {r.fila}): {r.descripcion}")
     return Catalogo(entradas=entradas, referencias=referencias, advertencias=advertencias)
 

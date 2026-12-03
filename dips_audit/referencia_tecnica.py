@@ -246,15 +246,18 @@ def _lista(codigos: set[str] | list[str]) -> str:
 
 
 def revisar(texto: str | None, entrada: EntradaCatalogo, catalogo: Catalogo,
-            indice: IndiceReferencias) -> Revision | None:
+            indice: IndiceReferencias, *, esperados: set[str] | None = None) -> Revision | None:
     """Compara la referencia técnica del DIP con la de su referencia en la tabla.
 
     `texto` None = no se tiene el dato (no se revisa); "" = el DIP no tiene referencia
     técnica cargada. Devuelve None si la tabla no define referencia técnica para la entrada.
+    `esperados` permite comparar solo los códigos aplicables al DIP y usar el índice completo
+    para identificar otras referencias citadas.
     """
     if texto is None:
         return None
-    esperados = indice.por_entrada.get(entrada.id, set())
+    if esperados is None:
+        esperados = indice.por_entrada.get(entrada.id, set())
     if not esperados:
         return None
     cargados = extraer_codigos(texto)

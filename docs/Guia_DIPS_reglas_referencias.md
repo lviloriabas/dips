@@ -63,17 +63,19 @@ Cada referencia tiene los siguientes campos:
 
 | Campo del Excel | Contenido de la referencia |
 | --- | --- |
-| `TYPE` | Tipo de referencia o de DIP. |
+| `TYPE` | Tipos de DIP a los que aplica la fila. Use un tipo, varios separados por comas (por ejemplo, `STRUCTURES, OTHERS`) o `ALL` para todos. |
 | `AREA` | Área a la que pertenece la referencia. |
 | `ATA` | Capítulo ATA del sistema o componente. |
 | `FLEET` | Flota o modelo al que aplica. |
 | `DESCRIPTION` | Descripción para identificar la condición o el componente. |
-| `PARENT ASSY` | Conjunto al que se asocia el DIP, como AIRCRAFT o ENGINE. |
+| `PARENT ASSY` | Conjunto al que se asocia el DIP, como `AIRCRAFT` o `ENGINE`. Use `ALL` para aceptar cualquier conjunto. |
 | `REFERENCES` | Manual o documento técnico que respalda la referencia. |
 | `TA` | Plazo o límite permitido para corregir la condición. |
 | `RIR` | Intervalo de la inspección repetitiva, cuando aplica. |
 
 Para agregar o corregir una referencia, edite una fila con valores aprobados y conserve los encabezados. Use una descripción precisa. **TA y RIR incluyen valor y unidad**, por ejemplo `30 DAYS`, `100 FH` o `50 FC`.
+
+La columna `TYPE` se compara con `Type DIP` o `Area` del DIP durante la asociación. Si el DIP llega sin tipo, como en la consulta individual por barcode, la asociación se hace con el catálogo completo.
 
 La auditoría consulta SharePoint en cada corrida real y actualiza el archivo local si el contenido validado cambió. Las referencias e ICAM usan pestañas de una misma ventana de Edge durante toda la corrida. Si pide sesión, iníciela allí. Si falla SharePoint, usa la última copia válida descargada o el archivo local principal. **La terminal indica qué copia usó y su fecha.** Si ninguna es válida, se detiene.
 
