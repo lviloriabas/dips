@@ -99,6 +99,37 @@ def test_auditar_complete_sin_marcas(tmp_path, monkeypatch, config, marca_en_tod
         wb.close()
 
 
+@pytest.mark.parametrize("opcion, seleccion, esperados", [
+    ("--actv-sin-auditoria", [], ["T4", "A2"]),
+    ("--actv-complete-sin-auditoria", [], ["T4", "A2", "C1"]),
+    ("--actv-complete-sin-auditoria", ["--hoja", "Cierres"], ["T4", "C1"]),
+])
+def test_auditar_actv_sin_marcas_en_distintas_hojas(tmp_path, monkeypatch, config, opcion, seleccion, esperados):
+    encabezado = [*ENCABEZADO_ENTRADA, "Technical References"]
+    activo = FILAS[3]
+    otro_activo = ["A2", *FILAS[4][1:]]
+    cerrado = list(FILAS[3])
+    cerrado[0], cerrado[6] = "C1", "COMPLETE"
+    entrada = crear_export(tmp_path / "entrada.xlsx", [[*activo, None], [*otro_activo, None]], encabezado=encabezado)
+    wb = openpyxl.load_workbook(entrada)
+    ws = wb.create_sheet("Cierres")
+    ws.append(encabezado)
+    ws.append([*activo, None])  # los reportes pueden repetir los mismos barcodes en ambas hojas
+    ws.append([*cerrado, None])
+    wb.save(entrada)
+    wb.close()
+    carpeta_salida = tmp_path / "salida"
+    monkeypatch.setattr("dips_audit.__main__.cargar_configuracion",
+                        lambda _: {**config, "carpeta_salida": carpeta_salida})
+    reporte = carpeta_salida / "reporte.xlsx"
+
+    assert main(["auditar", str(entrada), opcion, *seleccion, "--salida", str(reporte)]) == 0
+
+    wb = openpyxl.load_workbook(reporte)
+    assert [fila[0] for fila in wb["Auditoría"].iter_rows(min_row=2, values_only=True)] == esperados
+    wb.close()
+
+
 @pytest.mark.parametrize("estado", ["IN WORK", "PAUSE"])
 def test_dip_creado_por_error_sigue_abierto(auditor, tmp_path, estado):
     fila = list(FILAS[0])

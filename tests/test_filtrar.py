@@ -148,3 +148,31 @@ def test_filtrar_complete_requiere_columnas_de_marcas(tmp_path):
 
     with pytest.raises(ValueError, match="Technical Reference.*DIP Closed - RT Audit Completed"):
         filtrar(entrada, complete_sin_auditoria=True)
+
+
+@pytest.mark.parametrize("opcion, sufijo, barcodes", [
+    ("--actv-sin-auditoria", "ACTV", ["A1", "A2"]),
+    ("--actv-complete-sin-auditoria", "ACTV Y COMPLETE", ["A1", "A2", "C1"]),
+])
+def test_filtrar_actv_sin_marcas(tmp_path, opcion, sufijo, barcodes):
+    entrada = tmp_path / "reporte.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Fault Barcode", "Fault Status", "Technical Reference",
+               "DIP Open - RT Audit Completed", "DIP Closed - RT Audit Completed"])
+    ws.append(["A1", "actv (Active)", "AMM 35-11-01"])
+    ws.append(["A2", "ACTIVE"])
+    ws.append(["A3", "ACTV", "DIP CLOSED - RT AUDIT COMPLETED"])
+    ws.append(["A4", "ACTIVE", None, "10/22/2026 15:30"])
+    ws.append(["C1", "COMPLETE"])
+    ws.append(["C2", "COMPLETE", "DIP OPEN - RT AUDIT COMPLETED"])
+    ws.append(["C3", "COMPLETE", None, None, "10/22/2026 15:30"])
+    for estado in ("OPEN", "IN WORK", "PAUSE", "CANCEL"):
+        ws.append([estado, estado])
+    wb.save(entrada)
+
+    assert main([str(entrada), opcion]) == 0
+
+    copia = load_workbook(tmp_path / "salida" / f"reporte {sufijo} SIN AUDITORIA.xlsx")
+    assert [fila[0] for fila in copia.active.iter_rows(min_row=2, values_only=True)] == barcodes
+    copia.close()

@@ -115,7 +115,7 @@ class Auditor:
         tipo = (dip.get("tipo") or "").strip().upper()
         return self._referencias_por_tipo.get(tipo, self._referencias_por_tipo["ALL"])
 
-    def auditar_archivo(self, ruta: Path, hoja: str | None = None,
+    def auditar_archivo(self, ruta: Path, hoja: str | list[str] | None = None,
                         icam: Path | None = None) -> ResultadoAuditoria:
         """`icam`: archivo con datos extraídos de ICAM (referencia técnica), por barcode."""
         lote = cargar_export(ruta, hoja)

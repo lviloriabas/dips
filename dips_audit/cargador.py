@@ -167,8 +167,32 @@ def _buscar_encabezado(filas: list[tuple]) -> int | None:
     return None
 
 
-def cargar_export(ruta: Path, hoja: str | None = None) -> Lote:
+def _cargar_varias_hojas(ruta: Path, hojas: list[str]) -> Lote:
+    lotes = [cargar_export(ruta, hoja) for hoja in hojas]
+    originales = [lote.original.assign(**{"Hoja de origen": lote.hoja, "Fila de origen": lote.original.index})
+                  for lote in lotes if not lote.datos.empty]
+    if not originales:
+        raise ErrorCarga("No hay DIPs con Fault Barcode en las hojas seleccionadas.")
+
+    original = pd.concat(originales, ignore_index=True)
+    datos = pd.concat([lote.datos for lote in lotes if not lote.datos.empty], ignore_index=True)
+    # Fila Excel enlaza el DIP, sus datos y sus hallazgos en el reporte. En un lote de
+    # varias hojas es un correlativo, y se conserva la ubicación en las columnas de origen.
+    original.index = pd.RangeIndex(2, len(original) + 2)
+    datos["fila"] = original.index
+    unicos = ~datos["barcode"].duplicated().to_numpy()
+    notas = list(dict.fromkeys(nota for lote in lotes for nota in lote.notas))
+    repetidos = len(datos) - int(unicos.sum())
+    if repetidos:
+        notas.append(f"{repetidos} DIP(s) repetidos entre hojas se auditaron una sola vez.")
+    return Lote(ruta=ruta, hoja=", ".join(hojas), fila_encabezado=1, original=original.loc[unicos],
+                datos=datos.loc[unicos].reset_index(drop=True), notas=notas)
+
+
+def cargar_export(ruta: Path, hoja: str | list[str] | None = None) -> Lote:
     ruta = Path(ruta)
+    if isinstance(hoja, list):
+        return _cargar_varias_hojas(ruta, hoja)
     wb = openpyxl.load_workbook(ruta, data_only=True, read_only=True)
     hojas = [hoja] if hoja else wb.sheetnames
     if hoja and hoja not in wb.sheetnames:
