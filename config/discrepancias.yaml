@@ -90,6 +90,7 @@ tipos:
       due_date_posterior_a_vencimiento_item: POSIBLE DISCREPANCIA     # due después del vencimiento del ítem
       due_date_anterior_a_vencimiento_item:  OK # due antes del vencimiento del ítem
       # En generators de oxígeno, el vencimiento del ítem es el Exp. Date del PDF de inventario adjunto.
+      mes_vencimiento_distinto_del_inventario: POSIBLE DISCREPANCIA
 
   Overdue DIP:
     reglas:
@@ -113,6 +114,7 @@ tipos:
     reglas:
       sin_sn_en_descripcion:             OK # la referencia pide S/N y no está
       sin_sn_motor_en_descripcion:       POSIBLE DISCREPANCIA # ENGINE en el título exige S/N en la descripción
+      sn_inventario_no_declarado:         POSIBLE DISCREPANCIA
 
   Incorrect S/N:
     reglas:
@@ -121,6 +123,11 @@ tipos:
       sn_motor_incorrecto:               POSIBLE DISCREPANCIA # serial completo del motor según Parent Assembly y posición
       cierre_sn_distinto:                OK # cierre: S/N removido distinto del de la descripción
       sn_fuera_de_inventario:            POSIBLE DISCREPANCIA  # generators: S/N del DIP que no está en el PDF de inventario
+      sn_posicion_distinta:              POSIBLE DISCREPANCIA
+
+  Inventory Match:
+    reglas:
+      generadores_verificados:            OK
 
   # La duplicación conserva su discrepancia en apertura y cierre.
   Duplicated DIP:

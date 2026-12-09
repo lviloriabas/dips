@@ -138,11 +138,12 @@ class Auditor:
         # luego se remapean los índices al lote completo.
         indices_alcance = [i for i, a in enumerate(en_alcance) if a]
         dips_alcance = [dips[i] for i in indices_alcance]
-        duplicados = buscar_duplicados(dips_alcance, [entradas[i] for i in indices_alcance],
+        entradas_alcance = [entradas[i] for i in indices_alcance]
+        duplicados = buscar_duplicados(dips_alcance, entradas_alcance,
                                        self._ctx_base["tol_dias"])
         duplicados = {indices_alcance[k]: v for k, v in duplicados.items()}
         sn_repetidos = {indices_alcance[k]: v
-                        for k, v in buscar_sn_repetidos(dips_alcance).items()}
+                        for k, v in buscar_sn_repetidos(dips_alcance, entradas_alcance).items()}
         # DIPs SIN FUENTE en otro Parent Assembly que los demás con la misma EC/AMM/SRM.
         parent_pares = {indices_alcance[k]: v for k, v in buscar_parent_distinto_de_pares(
             dips_alcance, [entradas[i] for i in indices_alcance]).items()}

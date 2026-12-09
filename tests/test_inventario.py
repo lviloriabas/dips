@@ -7,7 +7,7 @@ import pytest
 
 from dips_audit.inventario import (cruzar, fecha_de_vencimiento, leer_campos_pdf,
                                    leer_inventario)
-from dips_audit.reglas import auditar_dip, estado_final
+from dips_audit.reglas import auditar_dip, buscar_duplicados, buscar_sn_repetidos, estado_final
 from tests.conftest import hacer_dip
 
 # Campos del formulario como vienen en el PDF (HP-1855CMP, 25-SEP-2026).
@@ -95,6 +95,9 @@ def test_cruce_distingue_sn_con_los_mismos_digitos():
     cruce = cruzar(inventario[1:], "T40S0000001", "S/N: F020-166")
     assert [g.sn for g in cruce.generadores] == ["BEEE-F020-166"]
     assert cruce.sn_fuera == []
+    cruce = cruzar(inventario, "T40S0000001", "S/N: F020-166")
+    assert cruce.sn_fuera == ["F020-166"]
+    assert not cruce.generadores
 
 
 # --- Regla: el due date contra el Exp. Date del inventario --------------------------------
@@ -126,6 +129,9 @@ def test_due_date_igual_al_del_inventario(catalogo, ctx):
     assert estado_final(r.hallazgos) == "OK"
     assert not _codigos(r) & {"due_date_posterior_a_vencimiento_item",
                               "due_date_anterior_a_vencimiento_item"}
+    h = next(h for h in r.hallazgos if h.codigo == "generadores_verificados")
+    assert h.severidad == "OK"
+    assert "AFT LH S/N BEFA-F016-171 (01/2029)" in h.mensaje
 
 
 def test_manda_el_inventario_y_no_la_descripcion(catalogo, ctx):
@@ -136,9 +142,11 @@ def test_manda_el_inventario_y_no_la_descripcion(catalogo, ctx):
     h = next(h for h in r.hallazgos if h.codigo == "due_date_posterior_a_vencimiento_item")
     assert h.severidad == "POSIBLE DISCREPANCIA"
     assert "31-JAN-2029" in h.mensaje and "S/N BEFA-F016-171" in h.mensaje
-    # Al revés: la descripción trae otra fecha, pero el due date es el del PDF.
+    # La descripción se revisa aunque el due date coincida con el PDF.
     r = _auditar(catalogo, ctx, descripcion="ASU AFT LH S/N BEFA-F016-171 DUE DATE 30 SEP 2026")
-    assert estado_final(r.hallazgos) == "OK"
+    h = next(h for h in r.hallazgos if h.codigo == "mes_vencimiento_distinto_del_inventario")
+    assert "01/2029" in h.mensaje and "09/2026" in h.mensaje
+    assert "due_date_posterior_a_vencimiento_item" not in _codigos(r)
 
 
 def test_varios_generators_manda_el_primero_que_vence(catalogo, ctx):
@@ -160,6 +168,48 @@ def test_sn_que_no_esta_en_el_inventario(catalogo, ctx):
     h = next(h for h in r.hallazgos if h.codigo == "sn_fuera_de_inventario")
     assert "BEFA-F016-999" in h.mensaje
     assert estado_final(r.hallazgos) == "POSIBLE DISCREPANCIA"
+
+
+def test_valida_cada_posicion_y_mes_aunque_falte_due_date(catalogo, ctx):
+    r = _auditar(catalogo, ctx, barcode="T40S009J6NT", due_date=None,
+                 descripcion="2EF S/N BEFA-F041-025 DUE DATE 01-2029\n"
+                             "1EF S/N BEFA-F041-199 DUE DATE 01/2029")
+    errores = [h.mensaje for h in r.hallazgos if h.codigo == "sn_posicion_distinta"]
+    assert len(errores) == 2
+    assert any("2EF" in m and "1EF 1DEF" in m and "BEFA-F041-025" in m for m in errores)
+    h = next(h for h in r.hallazgos if h.codigo == "mes_vencimiento_distinto_del_inventario")
+    assert "BEFA-F041-199" in h.mensaje and "12/2028" in h.mensaje
+    assert "generadores_verificados" not in _codigos(r)
+
+
+def test_sns_del_barcode_omitidos_en_descripcion(catalogo, ctx):
+    r = _auditar(catalogo, ctx, barcode="T40S009J6NT",
+                 descripcion="1EF S/N BEFA-F041-025 DUE DATE 01-2029")
+    h = next(h for h in r.hallazgos if h.codigo == "sn_inventario_no_declarado")
+    assert "2EF 2DEF" in h.mensaje and "BEFA-F041-199" in h.mensaje
+
+
+def test_fecha_de_grupo_y_alias_de_posicion(catalogo, ctx):
+    r = _auditar(catalogo, ctx, barcode="T40S009J6NT",
+                 descripcion="GENERATORS BECOMING DUE ON JAN-2029\n"
+                             "1DEF S/N BEFA-F041-025\n"
+                             "2EF S/N BEFA-F041-199 DUE DATE 12-2028")
+    h = next(h for h in r.hallazgos if h.codigo == "generadores_verificados")
+    assert "1EF 1DEF S/N BEFA-F041-025 (01/2029)" in h.mensaje
+    assert "2EF 2DEF S/N BEFA-F041-199 (12/2028)" in h.mensaje
+    assert not _codigos(r) & {"sn_posicion_distinta", "mes_vencimiento_distinto_del_inventario"}
+
+
+def test_generadores_del_mismo_mes_solo_duplican_si_comparten_sn(catalogo):
+    entrada = catalogo.por_id("GENERADOR_OXIGENO")
+    primero = _dip(descripcion="S/N BEFA-F016-171")
+    segundo = _dip(barcode="T40S009JAHK", descripcion=primero["descripcion"])
+    tercero = _dip(barcode="T40S009ZZZZ", inventario=None, descripcion="")
+    dips = [primero, segundo, tercero]
+    assert buscar_duplicados(dips, [entrada] * 3) == {}
+    assert buscar_sn_repetidos(dips, [entrada] * 3) == {}
+    tercero["descripcion"] = primero["descripcion"]
+    assert buscar_duplicados(dips, [entrada] * 3)[2][0] == primero["barcode"]
 
 
 def test_sin_inventario_con_icam(catalogo, ctx):

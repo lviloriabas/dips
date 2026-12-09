@@ -98,8 +98,8 @@ def extraer_limites(texto: object) -> Declarado:
 # Fecha de vencimiento del ítem: la que sigue a "DUE DATE", "EXPIRE DATE", "HYDRO DATE"...
 _VENCE = re.compile(r"\b(?:DUE\s*DATE|DUE|EXPIR\w*(?:\s+DATE)?|EXP\.?\s*DATE|VALID\s+UNTIL|SHELF\s+LIFE"
                     r"(?:\s+EXPIRY)?|(?:NEXT\s+)?HYDRO(?:STATIC)?(?:\s+TEST)?(?:\s+DATE)?|WEIGHT\s+DUE)"
-                    r"\b\s*(?:DATE)?\s*[:\-]?\s*(?:OR\s+DUE\s+DATE\s*:?\s*)?(?:LESS\s+THAN\s+\d+\s+DAYS\s*)?\(?")
-_MES_ANIO = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{4})\b")   # "11/2029"
+                    r"\b\s*(?:DATE)?\s*(?:ON\b\s*)?[:\-]?\s*(?:OR\s+DUE\s+DATE\s*:?\s*)?(?:LESS\s+THAN\s+\d+\s+DAYS\s*)?\(?")
+_MES_ANIO = re.compile(r"^\s*(\d{1,2})\s*[/.-]\s*(\d{4})\b")   # "11/2029", "11-2029"
 
 
 def fechas_de_vencimiento(texto: object) -> list[date]:
@@ -110,7 +110,7 @@ def fechas_de_vencimiento(texto: object) -> list[date]:
     for m in _VENCE.finditer(t):
         despues = t[m.end():m.end() + 22]
         mm = _MES_ANIO.match(despues)
-        if mm and 1 <= int(mm.group(1)) <= 12:
+        if mm and 1 <= int(mm.group(1)) <= 12 and int(mm.group(2)) > 0:
             anio, mes = int(mm.group(2)), int(mm.group(1))
             fechas.append(date(anio, mes, calendar.monthrange(anio, mes)[1]))
             continue

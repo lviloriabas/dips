@@ -16,7 +16,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from .texto import clave_sn, extraer_fechas, extraer_sn, sin_acentos
+from .limites_declarados import fechas_de_vencimiento
+from .texto import clave_sn, clave_sn_completa, extraer_fechas, menciones_sn, sin_acentos
 
 # Prefijo del nombre del campo -> columna. Los más largos primero ("POSITION" antes que "PN").
 _COLUMNAS = [("MANUFAC DATE", "fabricacion"), ("EXP DATE", "vence"), ("DIP BARCODE", "dip"),
@@ -52,7 +53,7 @@ def fecha_de_vencimiento(texto: str) -> date | None:
     """'01/2029' o '01-2029' -> 31-ENE-2029; también '31-JAN-2029', 'JAN-2029'."""
     t = texto.strip().upper()
     m = _MES_ANIO.match(t)
-    if m and 1 <= int(m.group(1)) <= 12:
+    if m and 1 <= int(m.group(1)) <= 12 and int(m.group(2)) > 0:
         anio, mes = int(m.group(2)), int(m.group(1))
         return date(anio, mes, calendar.monthrange(anio, mes)[1])
     fechas = extraer_fechas(t)
@@ -95,13 +96,16 @@ def es_inventario(generadores: list[Generador]) -> bool:
 
 @dataclass
 class CruceInventario:
-    generadores: list[Generador]    # los del DIP: por DIP Barcode o por S/N de la descripción
-    sn_fuera: list[str]             # S/N de la descripción que no están en el PDF
+    generadores: list[Generador]
+    sn_fuera: list[str]
+    sin_mencion: list[Generador]
+    posiciones_distintas: list[tuple[str, Generador]]
+    menciones: list[tuple[Generador, list[date]]]
 
     @property
     def vence(self) -> date | None:
-        fechas = [g.vence for g in self.generadores if g.vence]
-        return min(fechas) if fechas else None
+        primero = self.primero
+        return primero.vence if primero else None
 
     @property
     def primero(self) -> Generador | None:
@@ -109,28 +113,70 @@ class CruceInventario:
         return min(con_fecha, key=lambda g: g.vence) if con_fecha else None
 
 
-def _sn_exacto(sn: str) -> str:
-    """El S/N con sus letras, sin guiones ni espacios: BEEE-F020-166 y BEED-F020-166 son
-    dos generators con los mismos dígitos."""
-    return re.sub(r"[^A-Z0-9]", "", sin_acentos(str(sn or "")).upper())
+_POSICION = re.compile(
+    r"\b(?:\d{1,2} *[A-F]{2,3}|LAV(?:ATORY)?[ /-]*[A-Z]"
+    r"|(?:FWD|AFT)[ /-]+[LR]/?H|[LR]/?H[ /-]+(?:FWD|AFT))\b"
+)
 
 
-def cruzar(inventario: list[Generador], barcode: str, texto: str) -> CruceInventario:
-    """Generators del DIP en el inventario: los que tienen su barcode en DIP Barcode y los
-    que tienen un S/N que menciona el DIP. El S/N se compara con sus letras; solo si así no
-    está en el PDF se compara por los dígitos (escrito sin el prefijo)."""
-    sn_dip = list(dict.fromkeys(extraer_sn(texto)))
-    exactos = {_sn_exacto(g.sn) for g in inventario}
-    del_dip, claves, sn_fuera = set(), set(), []
-    for sn in sn_dip:
-        if _sn_exacto(sn) in exactos:
-            del_dip.add(_sn_exacto(sn))
-        elif clave_sn(sn) and any(clave_sn(g.sn) == clave_sn(sn) for g in inventario):
-            claves.add(clave_sn(sn))
-        else:
+def _clave_posicion(posicion: str) -> str:
+    clave = re.sub(r"[^A-Z0-9]", "", posicion.replace("LAVATORY", "LAV"))
+    if clave[:2] in {"LH", "RH"} and clave[2:] in {"FWD", "AFT"}:
+        return clave[2:] + clave[:2]
+    # En las filas PSU, el orden de las letras no cambia los asientos.
+    m = re.fullmatch(r"(\d+)([A-F]+)", clave)
+    return m[1] + "".join(sorted(m[2])) if m else clave
+
+
+def _posiciones(texto: str) -> list[re.Match]:
+    return list(_POSICION.finditer(re.sub(r"[\t\r]", " ", texto)))
+
+
+def _por_serial(inventario: list[Generador], sn: str) -> list[Generador]:
+    clave = clave_sn_completa(sn)
+    exactos = [g for g in inventario if clave_sn_completa(g.sn) == clave]
+    if exactos:
+        return exactos
+    # Se admite un prefijo omitido si el sufijo identifica un solo S/N de la tabla.
+    digitos = clave_sn(sn)
+    parciales = [g for g in inventario
+                 if clave_sn(g.sn) == digitos and clave_sn_completa(g.sn).endswith(clave)]
+    return parciales if len({clave_sn_completa(g.sn) for g in parciales}) == 1 else []
+
+
+def cruzar(inventario: list[Generador], barcode: str, texto: str,
+           titulo: str = "") -> CruceInventario:
+    """Cruza los S/N de la descripción con las filas del inventario de posiciones."""
+    descripcion = sin_acentos(texto).upper()
+    seriales = menciones_sn(descripcion)
+    propias = [g for g in inventario if g.dip and g.dip == barcode.upper()]
+    mencionadas, sn_fuera, posiciones_distintas, menciones = [], [], [], []
+    comunes = fechas_de_vencimiento(descripcion[:seriales[0][1]]) if seriales else []
+    comunes = comunes or fechas_de_vencimiento(titulo)
+    fin_anterior = 0
+    for i, (sn, inicio, fin) in enumerate(seriales):
+        posiciones = _posiciones(descripcion[fin_anterior:inicio])
+        fin_anterior = fin
+        candidatos = _por_serial(inventario, sn)
+        if not candidatos:
             sn_fuera.append(sn)
-    barcode = (barcode or "").upper()
-    propios = [g for g in inventario
-               if (barcode and g.dip == barcode) or _sn_exacto(g.sn) in del_dip
-               or clave_sn(g.sn) in claves]
-    return CruceInventario(generadores=list(dict.fromkeys(propios)), sn_fuera=sn_fuera)
+            continue
+        if posiciones:
+            posicion = posiciones[-1][0]
+            clave = _clave_posicion(posicion)
+            en_posicion = [g for g in candidatos if clave in {
+                _clave_posicion(m[0]) for m in _posiciones(g.posicion.upper())
+            }]
+            if not en_posicion and any(_posiciones(g.posicion.upper()) for g in candidatos):
+                posiciones_distintas.append((posicion, candidatos[0]))
+            candidatos = en_posicion or candidatos
+        candidatos = [g for g in candidatos if g in propias] or candidatos
+        siguiente = seriales[i + 1][1] if i + 1 < len(seriales) else len(descripcion)
+        fechas = fechas_de_vencimiento(descripcion[fin:siguiente])
+        for g in candidatos:
+            mencionadas.append(g)
+            menciones.append((g, fechas or comunes))
+    sin_mencion = [g for g in dict.fromkeys(propias) if g not in mencionadas]
+    return CruceInventario(list(dict.fromkeys(propias + mencionadas)),
+                           list(dict.fromkeys(sn_fuera)), sin_mencion,
+                           list(dict.fromkeys(posiciones_distintas)), menciones)

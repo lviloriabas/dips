@@ -355,15 +355,12 @@ def regla_intervalo(dip: dict, entrada: EntradaCatalogo, ctx: Contexto, r: Resul
                   f"T/A con {_fmt(valor)} {unidad}; la referencia indica {texto_ref}.")
 
 
-def regla_inventario(dip: dict, due: date, ctx: Contexto, r: ResultadoReglas) -> bool:
-    """Generators de oxígeno: el due date es el Exp. Date (fin de mes) del PDF de inventario
-    adjunto. Los generators del DIP son los que tienen su barcode en DIP Barcode y los de los
-    S/N de la descripción; manda el que vence primero. False si no hay con qué auditarlo (se
-    usa la fecha de la descripción)."""
+def regla_inventario(dip: dict, due: date | None, ctx: Contexto, r: ResultadoReglas) -> bool:
+    """Valida los S/N y sus meses en el PDF. El primer vencimiento limita el due date."""
     inventario = dip.get("inventario")
     if inventario is None:
-        r.manuales.append("Verificar el due date contra el Exp. Date del PDF de inventario de "
-                          "generators (attachment).")
+        r.manuales.append("Verificar los S/N por posición y los meses de vencimiento de la "
+                          "descripción contra el PDF de inventario de generators (attachment).")
         return False
     if not inventario["generadores"]:
         if inventario["errores"]:
@@ -379,22 +376,51 @@ def regla_inventario(dip: dict, due: date, ctx: Contexto, r: ResultadoReglas) ->
                 r.agregar(ctx, "sin_inventario_generadores", "Missing Attachment",
                           "Sin el PDF de inventario de generators en los attachments.")
         return False
-    cruce = cruzar(inventario["generadores"], dip["barcode"],
-                   f"{dip['nombre']}\n{dip['descripcion']}")
+    cruce = cruzar(inventario["generadores"], dip["barcode"], dip["descripcion"], dip["nombre"])
     for sn in cruce.sn_fuera:
         r.agregar(ctx, "sn_fuera_de_inventario", "Incorrect S/N",
                   f"S/N {sn} no está en el inventario (PDF).")
+    for g in cruce.sin_mencion:
+        r.agregar(ctx, "sn_inventario_no_declarado", "Missing S/N",
+                  f"La descripción omite el S/N {g.sn} de {g.posicion}, asociado al DIP en el PDF.")
+    posiciones_distintas = set()
+    for posicion, g in cruce.posiciones_distintas:
+        posiciones_distintas.add(g)
+        r.agregar(ctx, "sn_posicion_distinta", "Incorrect S/N",
+                  f"La descripción indica {posicion} para el S/N {g.sn}; "
+                  f"el PDF lo registra en {g.posicion}.")
+    confirmados, fechas_pendientes = [], []
+    for g, fechas in cruce.menciones:
+        if not g.vence or not fechas:
+            fechas_pendientes.append(f"{g.posicion} S/N {g.sn}")
+            continue
+        meses = {f.strftime("%m/%Y") for f in fechas}
+        mes_pdf = g.vence.strftime("%m/%Y")
+        if meses != {mes_pdf}:
+            r.agregar(ctx, "mes_vencimiento_distinto_del_inventario", "Incorrect Due Date",
+                      f"{g.posicion} S/N {g.sn} vence en {mes_pdf} según el PDF; "
+                      f"la descripción indica {', '.join(sorted(meses))}.")
+        elif g not in posiciones_distintas:
+            confirmados.append(f"{g.posicion} S/N {g.sn} ({mes_pdf})")
+    if confirmados:
+        r.agregar(ctx, "generadores_verificados", "Inventory Match",
+                  "S/N de la descripción y mes de vencimiento confirmados en el PDF para "
+                  + ", ".join(dict.fromkeys(confirmados)) + ".", severidad="OK")
+    if fechas_pendientes:
+        r.manuales.append("Verificar el mes de vencimiento declarado y el Exp. Date del PDF de "
+                          + ", ".join(dict.fromkeys(fechas_pendientes)) + ".")
     g = cruce.primero
     if g is None:
-        r.manuales.append("Ningún generator del inventario (PDF) tiene el S/N del DIP ni su "
-                          "barcode en DIP Barcode: verificar el Exp. Date.")
+        if not cruce.generadores:
+            r.manuales.append("Verificar los S/N y el Exp. Date: el inventario (PDF) no "
+                              "identifica los generators de este DIP por S/N ni por barcode.")
         return False
     fuente = f"inventario: {g.posicion} S/N {g.sn}, Exp. Date {g.vence_texto}"
-    if due > g.vence:
+    if due and due > g.vence:
         r.agregar(ctx, "due_date_posterior_a_vencimiento_item", "Incorrect Due Date",
                   f"Due date {_fecha(due)}, después del vencimiento del ítem "
                   f"({_fecha(g.vence)}; {fuente}).")
-    elif (g.vence - due).days > ctx.tol_dias:
+    elif due and (g.vence - due).days > ctx.tol_dias:
         r.agregar(ctx, "due_date_anterior_a_vencimiento_item", "Incorrect Due Date",
                   f"Due date {_fecha(due)}, antes del vencimiento del ítem "
                   f"({_fecha(g.vence)}; {fuente}).")
@@ -471,8 +497,8 @@ def regla_fechas(dip: dict, entrada: EntradaCatalogo | None, ctx: Contexto,
 
     # Ítems con vencimiento: el due date no puede superar la fecha del ítem. En los generators
     # de oxígeno la fecha es la del PDF de inventario; sin el PDF, la de la descripción.
-    if (entrada is not None and entrada.hasta_vencimiento and due_ta
-            and not (entrada.inventario and regla_inventario(dip, due_ta, ctx, r))):
+    tiene_inventario = bool(entrada and entrada.inventario and regla_inventario(dip, due_ta, ctx, r))
+    if hasta_vencimiento and due_ta and not tiene_inventario:
         texto = dip["nombre"] + " " + dip["descripcion"]
         fechas = sorted(f for f in extraer_fechas(texto) if not found or f >= found)
         if fechas:
@@ -1005,6 +1031,19 @@ def _lado(texto: str) -> frozenset[str]:
 _MENSAJE = re.compile(r"(?<![\d-])\d{2}-\d{5}(?![\d-])")
 
 
+def _sn_para_duplicados(dip: dict, entrada: EntradaCatalogo | None) -> set[str]:
+    if entrada and entrada.inventario:
+        inventario = (dip.get("inventario") or {}).get("generadores", [])
+        propios = {clave_sn_completa(g.sn) for g in inventario
+                   if g.dip and g.dip == dip["barcode"].upper()}
+        if propios:
+            return propios
+        if inventario:
+            cruce = cruzar(inventario, dip["barcode"], dip["descripcion"])
+            return {clave_sn_completa(g.sn) for g in cruce.generadores}
+    return {clave_sn_completa(s) for s in extraer_sn(dip["nombre"] + "\n" + dip["descripcion"])}
+
+
 def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
                       tol_dias: int = 1) -> dict[int, tuple[str, str]]:
     """Índice del DIP -> (barcode, nombre) del DIP que parece duplicar.
@@ -1012,7 +1051,7 @@ def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
     Dos DIPs son posibles duplicados si son del mismo avión, misma entrada del
     catálogo, mismas posiciones (FWD/AFT, LH/RH, #n), S/N compatibles, abiertos
     al mismo tiempo y, en ítems con vencimiento, con el mismo due date. Se marca
-    el que se abrió después.
+    el que se abrió después. En generadores de oxígeno se exige un S/N en común.
     """
     grupos: dict[tuple[str, str], list[int]] = {}
     for i, (dip, e) in enumerate(zip(dips, entradas)):
@@ -1025,12 +1064,19 @@ def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
             continue
         indices.sort(key=lambda i: (_como_fecha(dips[i]["found_date"]) or date.max,
                                     dips[i]["barcode"]))
+        seriales = {i: _sn_para_duplicados(dips[i], entradas[i]) for i in indices}
         for a_pos, a in enumerate(indices):
             for b in indices[a_pos + 1:]:
                 if b in duplicados:
                     continue
                 da, db = dips[a], dips[b]
                 if da["barcode"] == db["barcode"]:
+                    continue
+                entrada = entradas[a]
+                sa, sb = seriales[a], seriales[b]
+                if entrada and entrada.inventario:
+                    if sa & sb and _coexisten(da, db):
+                        duplicados[b] = (da["barcode"], da["nombre"])
                     continue
                 na, nb = normalizar(da["nombre"]), normalizar(db["nombre"])
                 if posiciones(na) != posiciones(nb):
@@ -1040,8 +1086,6 @@ def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
                 if da["descripcion"] and db["descripcion"] and \
                         _lado(da["descripcion"]) != _lado(db["descripcion"]):
                     continue
-                sa = {clave_sn_completa(s) for s in extraer_sn(da["nombre"] + "\n" + da["descripcion"])}
-                sb = {clave_sn_completa(s) for s in extraer_sn(db["nombre"] + "\n" + db["descripcion"])}
                 if sa and sb and not (sa & sb):
                     continue
                 # Mensajes de mantenimiento distintos del mismo motor: SHORT TIME 75-20451 y
@@ -1052,7 +1096,6 @@ def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
                     continue
                 if not _coexisten(da, db):
                     continue
-                entrada = entradas[a]
                 # Referencia con varias etapas (1er re-torque a los 60 días, 2do a los 12
                 # meses): con otro intervalo es la otra etapa, no un duplicado.
                 if entrada is not None and len(entrada.variantes) > 1 and \
@@ -1066,7 +1109,8 @@ def buscar_duplicados(dips: list[dict], entradas: list[EntradaCatalogo | None],
     return duplicados
 
 
-def buscar_sn_repetidos(dips: list[dict]) -> dict[int, list[str]]:
+def buscar_sn_repetidos(dips: list[dict],
+                       entradas: list[EntradaCatalogo | None] | None = None) -> dict[int, list[str]]:
     """Índice del DIP -> otros DIPs del avión con el mismo S/N que coexistieron.
 
     Detecta el caso de dos tarjetas (p. ej. FAK 1 y FAK 2) con el mismo S/N.
@@ -1075,7 +1119,7 @@ def buscar_sn_repetidos(dips: list[dict]) -> dict[int, list[str]]:
     for i, d in enumerate(dips):
         if not d["avion"] or es_squib(d):
             continue
-        for sn in {clave_sn_completa(s) for s in extraer_sn(d["nombre"] + "\n" + d["descripcion"])}:
+        for sn in _sn_para_duplicados(d, entradas[i] if entradas is not None else None):
             por_sn.setdefault((d["avion"], sn), []).append(i)
     repetidos: dict[int, list[str]] = {}
     for indices in por_sn.values():

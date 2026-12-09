@@ -115,15 +115,20 @@ _PN_RE = re.compile(
 )
 
 
-def extraer_sn(texto: object) -> list[str]:
-    """Seriales completos con prefijo S/N o SN, incluso con espacios entre dígitos o guiones."""
+def menciones_sn(texto: object) -> list[tuple[str, int, int]]:
+    """Seriales con etiqueta S/N y el rango de cada mención en el texto normalizado."""
     t = sin_acentos(str(texto or "")).upper()
     encontrados = []
     for m in _SN_RE.finditer(t):
         sn = re.sub(r"\s+", "", m.group(1)).strip("-")
         if len(sn) >= 3 and sn not in _SN_NO_VALIDOS and any(c.isdigit() for c in sn):
-            encontrados.append(sn)
+            encontrados.append((sn, m.start(), m.end()))
     return encontrados
+
+
+def extraer_sn(texto: object) -> list[str]:
+    """Seriales completos con prefijo S/N o SN, incluso con espacios entre dígitos o guiones."""
+    return [sn for sn, _, _ in menciones_sn(texto)]
 
 
 def clave_sn(sn: str) -> str:
