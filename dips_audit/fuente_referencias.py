@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .referencias import ErrorCatalogo, cargar_referencias
 
+REFERENCIAS_INCLUIDAS = Path(__file__).resolve().parents[1] / "DIPs References.xlsx"
+
 
 def es_sharepoint(valor: object) -> bool:
     url = urlsplit(str(valor))
@@ -98,11 +100,32 @@ def _guardar_si_cambio(ruta: Path, contenido: bytes) -> bool:
     return True
 
 
+def ruta_descarga(texto: str, config_icam: dict) -> Path:
+    texto = texto.replace("\\&", "&")
+    query = dict(parse_qsl(urlsplit(texto).query))
+    nombre = query.get("file") or Path(urlsplit(texto).path).name
+    extension = Path(nombre).suffix.lower()
+    if extension not in {".xlsx", ".pdf"}:
+        raise ErrorCatalogo("El enlace de SharePoint debe indicar un archivo XLSX o PDF.")
+    return Path(config_icam["archivo"]).parent / (
+        "referencias_sharepoint_" + hashlib.sha256(texto.encode()).hexdigest()[:12] + extension)
+
+
+def referencias_locales(config: dict):
+    respaldo = config["referencias"]
+    enlace = config.get("referencias_sharepoint")
+    if respaldo == REFERENCIAS_INCLUIDAS and enlace and es_sharepoint(enlace):
+        copia = ruta_descarga(enlace, config["icam"])
+        if copia.is_file():
+            return copia
+    return respaldo
+
+
 def preparar_referencias(fuente: str | Path, config_icam: dict, avisar=print, *,
                          respaldo: str | Path | None = None, hoja: str = "References") -> Path:
     """Consulta siempre SharePoint y sincroniza las copias locales solo si cambiaron.
 
-    El respaldo principal se actualiza si tiene el mismo formato que la fuente online.
+    Solo se sincronizan respaldos personalizados del mismo formato que la fuente online.
     Si SharePoint falla, se conserva y utiliza la última copia válida, con un aviso.
     """
     texto = str(fuente).replace("\\&", "&")
@@ -110,13 +133,8 @@ def preparar_referencias(fuente: str | Path, config_icam: dict, avisar=print, *,
         return Path(fuente)
     if not es_sharepoint(texto):
         raise ErrorCatalogo("Solo se admiten enlaces HTTPS de SharePoint o archivos locales.")
-    query = dict(parse_qsl(urlsplit(texto.replace("\\&", "&")).query))
-    nombre = query.get("file") or Path(urlsplit(texto).path).name
-    extension = Path(nombre).suffix.lower()
-    if extension not in {".xlsx", ".pdf"}:
-        raise ErrorCatalogo("El enlace de SharePoint debe indicar un archivo XLSX o PDF.")
-    destino = Path(config_icam["archivo"]).parent / (
-        "referencias_sharepoint_" + hashlib.sha256(texto.encode()).hexdigest()[:12] + extension)
+    destino = ruta_descarga(texto, config_icam)
+    extension = destino.suffix
     temporal = destino.with_name(destino.stem + ".tmp" + extension)
     try:
         contenido = asyncio.run(_descargar(texto, config_icam, avisar))
@@ -153,7 +171,8 @@ def preparar_referencias(fuente: str | Path, config_icam: dict, avisar=print, *,
             pass  # un temporal bloqueado no impide utilizar el respaldo válido
     if respaldo and not str(respaldo).lower().startswith(("http://", "https://")):
         local = Path(respaldo)
-        if local.suffix.lower() == extension and local != destino:
+        if (local.suffix.lower() == extension and local != destino
+                and local.resolve() != REFERENCIAS_INCLUIDAS):
             try:
                 if _guardar_si_cambio(local, contenido):
                     avisar(f"Copia local principal actualizada desde SharePoint: {local}")

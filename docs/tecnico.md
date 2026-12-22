@@ -72,8 +72,9 @@ En palabras:
 
    En cada corrida real que usa referencias se consulta `referencias_sharepoint`, aunque
    ya exista una copia local. Se valida el temporal y se compara el contenido antes de
-   reemplazar atómicamente `data/referencias_sharepoint_<hash>.<ext>` y el archivo principal
-   de `referencias` (si tiene el mismo formato). Las copias idénticas no se reescriben.
+   reemplazar atómicamente `data/referencias_sharepoint_<hash>.<ext>` y cualquier respaldo
+   personalizado del mismo formato. La descarga nunca sobrescribe `DIPs References.xlsx`
+   de la raíz porque Git lo versiona. Las copias idénticas no se reescriben.
    Si el principal está bloqueado, se avisa y se usa la descarga validada de `data/`.
    Si falla el acceso, la descarga o la validación, se conserva la última copia válida;
    si no existe, se usa el archivo inicial de `referencias`. Siempre se avisa al usar el

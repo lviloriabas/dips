@@ -24,15 +24,19 @@ ESPERA_FETCH = 20   # segundos: sin conexión o con la red lenta, se sigue sin a
 MAX_CAMBIOS = 10    # commits nuevos que se listan
 
 
-def _git(*args: str, timeout: float = 10) -> str | None:
+def _git(*args: str, timeout: float = 10, informar: bool = False) -> str | None:
     """Salida de un comando git, o None si falla."""
     entorno = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
     try:
         r = subprocess.run(["git", "-C", str(RAIZ), *args], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout, env=entorno,
                            stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as error:
+        if informar:
+            print(f"Error de Git: {error}")
         return None
+    if informar and r.returncode:
+        print(r.stderr.strip() or r.stdout.strip() or f"Git terminó con código {r.returncode}.")
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -65,11 +69,35 @@ def _preguntar(texto: str) -> bool:
     return respuesta in ("", "s", "si", "sí", "y", "yes")
 
 
+def _recuperar_referencias() -> None:
+    """Las versiones anteriores copiaban la descarga también sobre el XLSX de Git."""
+    nombre = "DIPs References.xlsx"
+    archivo = RAIZ / nombre
+    if _git("diff", "--name-only", "--", nombre) != nombre:
+        return
+    if _git("diff", "--cached", "--quiet", "--", nombre) is None:
+        return
+    try:
+        if archivo.is_symlink():
+            return
+        contenido = archivo.read_bytes()
+        for copia in (RAIZ / "data").glob("referencias_sharepoint_*.xlsx"):
+            if copia.is_symlink() or copia.name.endswith(".tmp.xlsx"):
+                continue
+            if copia.read_bytes() == contenido:
+                if _git("restore", "--worktree", "--", nombre, informar=True) is not None:
+                    print(f"Se conserva la descarga de SharePoint en {copia}.")
+                return
+    except OSError as error:
+        print(f"No se pudieron comprobar las referencias: {error}")
+
+
 def _actualizar(remoto: str) -> bool:
     antes = _git("rev-parse", "HEAD")
-    if _git("merge", "--ff-only", "--quiet", remoto, timeout=60) is None:
-        print("No se pudo actualizar (¿hay archivos del programa modificados en esta PC?). "
-              "Se sigue con la versión actual.\n")
+    _recuperar_referencias()
+    if _git("merge", "--ff-only", "--quiet", remoto, timeout=60, informar=True) is None:
+        print("No se pudo actualizar. Si el archivo indicado está abierto, ciérrelo y "
+              "vuelva a ejecutar el programa. Se sigue con la versión actual.\n")
         return False
     # git diff --quiet falla (None) si el archivo cambió
     if antes and _git("diff", "--quiet", antes, remoto, "--", "requirements.txt") is None:

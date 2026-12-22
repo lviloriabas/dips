@@ -4,7 +4,7 @@ from datetime import datetime
 from .auditor import Auditor, ResultadoAuditoria
 from .cargador import Lote, completar_con_icam
 from .extractor_icam import extraer, sesion_edge
-from .fuente_referencias import preparar_referencias
+from .fuente_referencias import preparar_referencias, referencias_locales
 
 
 def procesar(lote: Lote, config: dict, *, local=False, icam=False,
@@ -17,7 +17,7 @@ def procesar(lote: Lote, config: dict, *, local=False, icam=False,
         raise ValueError("Configure una ruta de referencias local.")
     with sesion_edge(conexion):
         config["referencias"] = preparar_referencias(
-            enlace or config["referencias"], conexion, avisos.append,
+            enlace or referencias_locales(config), conexion, avisos.append,
             respaldo=config["referencias"] if enlace else None,
             hoja=config.get("hoja_referencias", "References"))
         if icam:

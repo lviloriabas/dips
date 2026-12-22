@@ -16,6 +16,7 @@ from .auditor import cargar_configuracion
 from .cargador import ErrorCarga, cargar_libro
 from .discrepancias import cargar_discrepancias, validar_cobertura
 from .extractor_icam import ErrorExtraccion
+from .fuente_referencias import referencias_locales
 from .historial import Historial
 from .proceso import procesar
 from .referencias import ErrorCatalogo, cargar_catalogos_por_tipo, cargar_referencias
@@ -135,7 +136,7 @@ def crear_app(configuracion=cargar_configuracion, historial=None):
     @app.get("/referencias")
     def referencias():
         config = configuracion()
-        ruta = config["referencias"]
+        ruta = referencias_locales(config)
         if not isinstance(ruta, Path) or not ruta.is_file():
             return inicio("No hay una copia local de referencias disponible."), 400
         filas = cargar_referencias(ruta, config.get("hoja_referencias", "References"))
