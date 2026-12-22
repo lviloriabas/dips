@@ -366,7 +366,8 @@ class Auditor:
             r.manuales = [m for m in r.manuales if not m.startswith("Verificar RIR")]
 
     def _asociar(self, dip: dict) -> Asociacion:
-        """Por el Fault Name. Si no alcanza, en este orden:
+        """Por el Fault Name, afinando la referencia con sus filas específicas si las hay.
+        Si no alcanza, en este orden:
 
         1. La referencia técnica cargada en ICAM, si corresponde a una sola referencia.
         2. El Fault Name junto con la descripción, con las mismas palabras clave ("AFT
@@ -380,7 +381,8 @@ class Auditor:
         Las task cards JIC de la descripción no cuentan: son la tarea donde se encontró la
         falla, no la fuente del DIP."""
         catalogo, indice = self._referencias_para(dip)
-        a = asociar(dip["nombre"], catalogo)
+        a = asociar(dip["nombre"], catalogo, descripcion=dip.get("descripcion"),
+                    notas=dip.get("notas_descripcion"))
         if a.entrada is not None:
             return a
         # Una SRM (53-00-01) es un capítulo de daños admisibles, no un ítem: no asocia.

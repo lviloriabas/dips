@@ -6,6 +6,8 @@
 #   requiere:   lista de grupos; el Fault Name debe contener AL MENOS UNA frase
 #               de CADA grupo. Mientras más grupos, más específica la entrada.
 #   excluir:    si el Fault Name contiene alguna de estas frases, no aplica.
+#   especifica_de: si el nombre coincide con ese ID, buscar también en la descripción
+#               y las notas las palabras que distinguen esta referencia.
 #   ta_base:    TA de la tabla para el que se interpretaron los intervalos locales.
 #               Si cambia online, se usa el TA nuevo y se ignoran esas variantes.
 #   intervalos: (opcional) reemplaza el TA de la tabla cuando el texto de la
@@ -527,6 +529,12 @@
   nombre: ENGINE X EEC C2
   referencias: ["ENGINE X EEC C2"]
   requiere: [[EEC C2]]
+
+- id: EEC_C2_73_43840
+  nombre: ENGINE X EEC C2 73-43840 ADIRU-L AND ADIRU-R TOTAL AIR TEMPERATURE (TAT) SIGNALS ARE INVALID
+  referencias: ["ENGINE X EEC C2 73-43840 ADIRU-L AND ADIRU-R TOTAL AIR TEMPERATURE (TAT) SIGNALS ARE INVALID"]
+  especifica_de: EEC_C2
+  requiere: [[EEC C2], ["73-43840"]]
 
 - id: REVERSA_SENSOR
   nombre: ENG X REVERSER SENSOR

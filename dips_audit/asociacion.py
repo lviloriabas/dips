@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz, process
 
-from .referencia_tecnica import IndiceReferencias
+from .referencia_tecnica import IndiceReferencias, sin_task_cards
 from .referencias import Catalogo, EntradaCatalogo, FilaReferencia
 from .texto import normalizar
 
@@ -111,7 +111,8 @@ def asociar_por_codigos(codigos: list[str], catalogo: Catalogo,
     return min(entradas, key=lambda e: len(indice.por_entrada.get(e.id, ())))
 
 
-def asociar(nombre: str, catalogo: Catalogo, aproximada: bool = True) -> Asociacion:
+def asociar(nombre: str, catalogo: Catalogo, aproximada: bool = True, *,
+            descripcion: str = "", notas: str = "") -> Asociacion:
     """Asocia un Fault Name a una entrada del catálogo por reglas de palabras clave
     (confianza ALTA). Sin coincidencia única, el DIP queda sin referencia. `aproximada`:
     tolerar errores de escritura (no en textos largos, como la descripción).
@@ -119,6 +120,15 @@ def asociar(nombre: str, catalogo: Catalogo, aproximada: bool = True) -> Asociac
     Las filas de la tabla sin entrada en el catálogo (automáticas) se prueban solo si
     ninguna entrada del catálogo coincide: sus palabras salen tal cual de la DESCRIPTION."""
     a = _asociar_en(nombre, [e for e in catalogo.entradas if not e.automatica], aproximada)
+    if a.entrada is not None and (descripcion or notas):
+        # EEC C2 y el mensaje 73-43840 comparten AMM pero tienen distinto Parent Assy.
+        # La descripción solo puede precisar la entrada del nombre, no cambiar de ítem.
+        especificas = [e for e in catalogo.entradas if e.especifica_de == a.entrada.id]
+        if especificas:
+            texto = f"{nombre} {sin_task_cards(descripcion)} {sin_task_cards(notas)}"
+            detalle = _asociar_en(texto, especificas, aproximada=False)
+            if detalle.entrada is not None:
+                return Asociacion(detalle.entrada, "DESCRIPCION", candidatos=detalle.candidatos)
     if a.entrada is not None or a.metodo == "AMBIGUA":
         return a
     b = _asociar_en(nombre, [e for e in catalogo.entradas if e.automatica and e.requiere],

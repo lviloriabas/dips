@@ -115,6 +115,7 @@ class EntradaCatalogo:
     # (frases, Parent Assembly): si el DIP tiene alguna de las frases, ese es el Parent
     # Assembly correcto y no el de la tabla (mensaje LONG TIME del reversor: AIRCRAFT).
     parent_segun_texto: list[tuple[list[str], str]] = field(default_factory=list)
+    especifica_de: str = ""  # ID que el nombre identifica antes de consultar la descripción
 
     @property
     def parent_assy(self) -> set[str]:
@@ -416,6 +417,7 @@ def _cargar_catalogo(datos: list[dict], referencias: list[FilaReferencia],
             start_en_apertura=bool(d.get("start_en_apertura", False)),
             parent_segun_texto=[(list(p["contiene"]), str(p["parent_assy"]).upper())
                                 for p in d.get("parent_assy_segun_texto", [])],
+            especifica_de=d.get("especifica_de", ""),
         ))
 
     # Filas de la tabla (de cualquier tipo) que el catálogo no tiene: entrada automática.

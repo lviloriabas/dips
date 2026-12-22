@@ -262,6 +262,29 @@ def test_parent_de_la_fila_powerplant(catalogo, ctx):
     assert "parent_assy_incorrecto" in codigos(r)
 
 
+@pytest.mark.parametrize("campo", ["nombre", "descripcion", "notas_descripcion"])
+def test_eec_c2_mensaje_adiru_usa_la_fila_del_avion(auditor, ctx, campo):
+    """T40S009UHLY: la misma AMM que EEC C2, con Parent Assy específico del mensaje."""
+    dip = hacer_dip(tipo="Powerplant", ata=73, deferral_ref="73-DIP",
+                    nombre="AHM - 731 451 51 ENG 1 EEC C2 scheduled maintenance task shows: SMT",
+                    intervalo=201.0, unidad="FH", tipo_intervalo_original="HOURS", due_date=None)
+    dip[campo] = (dip.get(campo, "") + "\n73-43840 ADIRU-L AND ADIRU-R TOTAL AIR TEMPERATURE "
+                  "(TAT) SIGNALS ARE INVALID |DETECTED BY: ENGINE-1 EEC")
+    entrada = auditor._asociar(dip).entrada
+    assert entrada.id == "EEC_C2_73_43840"
+    assert entrada.parent_assy == {"AIRCRAFT"}
+    assert "parent_assy_incorrecto" not in codigos(auditar_dip(dip, entrada, ctx))
+    dip.update(parent_tipo="ENGINE", parent_assy="ENGINE 1")
+    assert "parent_assy_incorrecto" in codigos(auditar_dip(dip, entrada, ctx))
+
+
+@pytest.mark.parametrize("mensaje", ["", "73-43841", "73-438400", "ADIRU-L AND ADIRU-R"])
+def test_eec_c2_sin_codigo_exacto_conserva_motor(auditor, mensaje):
+    dip = hacer_dip(tipo="Powerplant", nombre="AHM - ENG 1 EEC C2",
+                    descripcion=f"{mensaje} DIP REF: 73-00-00-700-802-G00 REV.29")
+    assert auditor._asociar(dip).entrada.id == "EEC_C2"
+
+
 # --- Referencia técnica ---------------------------------------------------------------------
 
 def _referencia(auditor, ctx, nombre, descripcion, cargada="", adjuntos=("captura.png",),
