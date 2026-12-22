@@ -1,8 +1,8 @@
 # Configuración general del auditor de DIPs.
 # Las rutas relativas se resuelven desde la carpeta del proyecto.
 
-# Copia local sincronizada con SharePoint cuando cambia la descarga validada.
-# --referencias permite elegir otro XLSX/PDF o enlace. También se guarda copia en data/.
+# Respaldo incluido con el programa. Las descargas de SharePoint se guardan en data/.
+# --referencias permite elegir otro XLSX/PDF o enlace.
 referencias: "DIPs References.xlsx"
 # Se consulta en cada corrida real; las referencias e ICAM comparten una ventana de Edge.
 # Vacío = trabajar solo con la copia local.

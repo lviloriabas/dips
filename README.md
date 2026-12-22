@@ -20,6 +20,18 @@ lo conserva en `.venv-incompatible-...` y crea uno nuevo con la versión correct
 
 Si la PC tiene git, al abrir `auditar.bat`, `comparar.bat` o `filtrar.bat` el programa avisa cuando hay una versión más nueva en GitHub y pregunta si se actualiza.
 
+Si una versión anterior no logra actualizarse porque modificó `DIPs References.xlsx`,
+cierre ese libro en Excel y ejecute una sola vez en PowerShell desde la carpeta del programa.
+Git guardará los cambios de ese libro en un respaldo local (`git stash list`).
+
+```powershell
+git stash push -m "Referencias antes de actualizar" -- "DIPs References.xlsx"
+if ($LASTEXITCODE -eq 0) { git pull --ff-only origin main }
+```
+
+Después, vuelva a ejecutar el comando habitual. No hace falta reaplicar el respaldo
+de la descarga. Las siguientes actualizaciones se aceptan con Enter.
+
 ## Uso
 
 | Acción | Cómo | Resultado |
@@ -79,10 +91,9 @@ sesión, la persona lo hace allí. `abrir-icam` también sincroniza las referenc
 terminar, incluso ante errores, se cierra Edge del programa. Las sesiones quedan guardadas
 en `.icam_perfil/`.
 
-Cada descarga se valida y se compara con las copias locales. Solo si cambió se sustituye
-la copia de `data/` y se actualiza `DIPs References.xlsx` (o la ruta de `referencias`, si
-tiene el mismo formato). Si el archivo principal está bloqueado, se avisa y se usa la
-descarga validada de `data/`.
+Cada descarga se valida y se guarda en `data/` solo si cambió. El archivo
+`DIPs References.xlsx` incluido con el programa queda reservado para las actualizaciones
+de Git. Si configura otro respaldo en `referencias` del mismo formato, también se sincroniza.
 Si SharePoint no está disponible, se usa esa copia; si aún no existe, se usa
 `DIPs References.xlsx`. La consola avisa del fallo, de la copia utilizada y de su fecha.
 Si ninguna copia es válida, la auditoría se detiene con un mensaje. `--referencias`

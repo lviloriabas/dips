@@ -12,6 +12,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .referencias import ErrorCatalogo, cargar_referencias
 
+REFERENCIAS_INCLUIDAS = Path(__file__).resolve().parents[1] / "DIPs References.xlsx"
+
 
 def es_sharepoint(valor: object) -> bool:
     url = urlsplit(str(valor))
@@ -102,7 +104,7 @@ def preparar_referencias(fuente: str | Path, config_icam: dict, avisar=print, *,
                          respaldo: str | Path | None = None, hoja: str = "References") -> Path:
     """Consulta siempre SharePoint y sincroniza las copias locales solo si cambiaron.
 
-    El respaldo principal se actualiza si tiene el mismo formato que la fuente online.
+    Solo se sincronizan respaldos personalizados del mismo formato que la fuente online.
     Si SharePoint falla, se conserva y utiliza la última copia válida, con un aviso.
     """
     texto = str(fuente).replace("\\&", "&")
@@ -153,7 +155,8 @@ def preparar_referencias(fuente: str | Path, config_icam: dict, avisar=print, *,
             pass  # un temporal bloqueado no impide utilizar el respaldo válido
     if respaldo and not str(respaldo).lower().startswith(("http://", "https://")):
         local = Path(respaldo)
-        if local.suffix.lower() == extension and local != destino:
+        if (local.suffix.lower() == extension and local != destino
+                and local.resolve() != REFERENCIAS_INCLUIDAS):
             try:
                 if _guardar_si_cambio(local, contenido):
                     avisar(f"Copia local principal actualizada desde SharePoint: {local}")

@@ -125,6 +125,23 @@ def test_consulta_online_cada_vez_y_no_reescribe_copias_identicas(monkeypatch, t
     assert any("sin cambios" in a for a in avisos)
 
 
+def test_descarga_no_modifica_excel_de_git(monkeypatch, tmp_path):
+    respaldo = tmp_path / "DIPs References.xlsx"
+    inicial = _xlsx()
+    respaldo.write_bytes(inicial)
+    contenido = _xlsx("REFERENCIA ACTUALIZADA")
+
+    async def descargar(*args):
+        return contenido
+
+    monkeypatch.setattr("dips_audit.fuente_referencias.REFERENCIAS_INCLUIDAS", respaldo)
+    monkeypatch.setattr("dips_audit.fuente_referencias._descargar", descargar)
+    config = {"archivo": tmp_path / "data" / "icam.json"}
+    ruta = preparar_referencias(ENLACE, config, respaldo=respaldo)
+    assert ruta.read_bytes() == contenido
+    assert respaldo.read_bytes() == inicial
+
+
 def test_cambio_online_actualiza_ambas_copias(monkeypatch, tmp_path):
     respaldo = tmp_path / "referencias.xlsx"
     respaldo.write_bytes(_xlsx())
