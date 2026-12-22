@@ -332,7 +332,7 @@ Se compara el intervalo del DIP con el TA de la tabla:
 | Igual a B - A en una ventana "AFTER A, BEFORE B" | Correcto (el Start se revisa en [Start del TA](#start-del-ta)) |
 | Mayor que el TA de la tabla | Posible discrepancia, si de verdad vence después: con el Start de ICAM, un TA que empieza antes de la apertura y vence dentro del TA no se marca (el Start sí). Sin ICAM se cuenta desde la apertura |
 | En otra unidad que el TA de la tabla | Posible discrepancia |
-| Menor que el TA de la tabla | OK |
+| Menor que el TA de la tabla | OK, salvo los ítems con `intervalo_exacto` |
 | Sin intervalo o sin tipo | Posible discrepancia, salvo que el DIP solo siga un RIR y la tabla no dé plazo: verificación manual |
 | 0 o negativo | Posible discrepancia |
 | Ítem UNTIL DUE DATE con el TA del DIP en otra unidad que días | Posible discrepancia |
@@ -342,6 +342,8 @@ Se compara el intervalo del DIP con el TA de la tabla:
 El intervalo se compara exacto, porque es un número que se escribe a mano. Solo cuentan las variantes de la flota del DIP; si la flota no se conoce, se acepta cualquiera y se anota. Si el intervalo coincide con una variante condicional (el oxígeno de tripulación tiene 3 días, 1 día o 1 ciclo según la presión), se registra con resultado OK el mensaje "corresponde a la condición ... Verificar que aplique", con la presión que diga el DIP.
 
 Cuando el TA de la tabla tiene dos límites ("45 DAYS OR 225 FC"), con ICAM se exige que el del DIP tenga los dos; si falta uno, es posible discrepancia. Sin ICAM queda para verificación manual, porque el Excel solo muestra el límite que vence primero.
+
+Para el cambio del juego de toberas de combustible se exige el intervalo exacto de la tabla vigente. El auditor compara el valor del Excel y, cuando dispone de ellos, los valores de días y ciclos de ICAM. Si el intervalo difiere, el hallazgo incluye también el plazo distinto que indique la descripción. Si el intervalo coincide con la tabla, la diferencia con la descripción se muestra en `VERIFICACIÓN MANUAL`.
 
 #### Due date y vencimiento del ítem
 
@@ -667,6 +669,7 @@ PD significa POSIBLE DISCREPANCIA. La severidad es la que tiene hoy `config/disc
 | --- | --- | --- | --- |
 | `intervalo_excedido` | Incorrect DIP Interval | TA que vence después del de la tabla (o empieza bien pero vence después de la ventana) | PD |
 | `intervalo_menor` | Incorrect DIP Interval | TA menor que el de la tabla | OK |
+| `intervalo_distinto_a_referencia` | Incorrect DIP Interval | Algún valor del TA difiere de la tabla en un ítem con `intervalo_exacto` | PD |
 | `intervalo_cero` | Incorrect DIP Interval | TA con intervalo 0 | PD |
 | `tipo_intervalo_incorrecto` | Incorrect DIP Interval | TA en otra unidad que el de la tabla (o UNTIL DUE DATE no en días) | PD |
 | `variante_condicional` | Incorrect DIP Interval | El intervalo es el de una condición de la tabla (presión...) | OK |

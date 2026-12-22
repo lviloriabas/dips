@@ -177,6 +177,60 @@ def test_limite_dual_de_la_tabla_con_icam(catalogo, ctx):
                                                     icam_intervalos=ambos, **base))
 
 
+def test_toberas_intervalo_menor_con_plazo_distinto_en_descripcion(auditor, ctx):
+    dip = hacer_dip(barcode="T40S009UHWG", nombre="ENG#2 FUEL NOZZLE SET REPLACEMENT",
+                    tipo="Powerplant", ata=73, deferral_ref="", parent_tipo="ENGINE",
+                    descripcion="REF. ECRA 7300-0132C REV.1 DATE: 31-Dec-25, open DIP for "
+                                "20 days or 100 FC to proactively replace full set of Fuel Nozzles.",
+                    intervalo=3.0, tipo_intervalo_original="CDY")
+    entrada = auditor._asociar(dip).entrada
+    r = auditar_dip(dip, entrada, ctx)
+    assert "intervalo_distinto_a_referencia" in codigos(r, "POSIBLE DISCREPANCIA")
+    comentario = auditor._comentario(r)
+    assert all(t in comentario for t in ("3 DAY", "45 DAY o 225 FC", "20 DAY o 100 FC"))
+    assert "limite_faltante" not in codigos(r)  # El Excel solo muestra un límite.
+    assert not r.intervalo_ok
+
+    # Aunque el intervalo coincida con la descripción, manda la tabla vigente.
+    dip.update(intervalo=20.0)
+    assert "intervalo_distinto_a_referencia" in codigos(auditar_dip(dip, entrada, ctx))
+    dip.update(intervalo=45.0)
+    r = auditar_dip(dip, entrada, ctx)
+    assert r.intervalo_ok
+    assert any("20 DAY o 100 FC" in m for m in r.manuales)
+
+
+@pytest.mark.parametrize("dias, ciclos, correcto", [
+    (45, 225, True), (45, 100, False), (45, 226, False), (3, 225, False),
+])
+def test_toberas_compara_ambos_valores_de_icam(catalogo, ctx, dias, ciclos, correcto):
+    r = auditar(catalogo, ctx, "TOBERAS_COMBUSTIBLE", intervalo=45.0,
+                icam_intervalos=[{"parameter": "CDY", "value": dias},
+                                 {"parameter": "CYCLES", "value": ciclos}])
+    assert r.intervalo_ok is correcto
+    assert ("intervalo_distinto_a_referencia" in codigos(r, "POSIBLE DISCREPANCIA")) != correcto
+
+
+def test_toberas_no_acepta_un_limite_sin_valor_en_icam(catalogo, ctx):
+    r = auditar(catalogo, ctx, "TOBERAS_COMBUSTIBLE", intervalo=45.0,
+                icam_intervalos=[{"parameter": "CDY", "value": 45},
+                                 {"parameter": "CYCLES", "value": None}])
+    assert "limite_faltante" in codigos(r, "POSIBLE DISCREPANCIA")
+    assert not r.intervalo_ok
+
+
+def test_toberas_usa_el_ta_vigente_de_la_tabla(catalogo, config, ctx):
+    from dataclasses import replace
+    from dips_audit.referencias import cargar_catalogo
+
+    original = catalogo.por_id("TOBERAS_COMBUSTIBLE").referencias[0]
+    actualizado = cargar_catalogo(config["catalogo"], [replace(original, ta="20 DAYS OR 100 FC")])
+    r = auditar(actualizado, ctx, "TOBERAS_COMBUSTIBLE", intervalo=100.0, unidad="FC")
+    assert r.intervalo_ok
+    r = auditar(actualizado, ctx, "TOBERAS_COMBUSTIBLE", intervalo=225.0, unidad="FC")
+    assert "intervalo_distinto_a_referencia" in codigos(r, "POSIBLE DISCREPANCIA")
+
+
 def test_sellante_de_ventanas_acepta_las_dos_practicas(catalogo, ctx):
     """7 días desde la apertura, o Start + 3 días con 4 días (22 DIPs aceptados)."""
     base = dict(nombre="STRUCTURE-OPEN DIP FOR SEAL CURE ON FLIGHT COMPARTMENT WINDOW", ata=56,

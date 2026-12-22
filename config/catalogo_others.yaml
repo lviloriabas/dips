@@ -8,6 +8,7 @@
 #   excluir:    si el Fault Name contiene alguna de estas frases, no aplica.
 #   especifica_de: si el nombre coincide con ese ID, buscar también en la descripción
 #               y las notas las palabras que distinguen esta referencia.
+#   intervalo_exacto: exigir los valores del TA vigente incluso si el DIP vence antes.
 #   ta_base:    TA de la tabla para el que se interpretaron los intervalos locales.
 #               Si cambia online, se usa el TA nuevo y se ignoran esas variantes.
 #   intervalos: (opcional) reemplaza el TA de la tabla cuando el texto de la
@@ -501,6 +502,7 @@
   nombre: FUEL NOZZLE FULL SET REPLACEMENT
   referencias: ["FUEL NOZZLE FULL SET REPLACEMENT"]
   requiere: [[FUEL NOZZLE, FUEL NOZZLES]]
+  intervalo_exacto: true
 
 - id: TAPON_BOMBA_COMBUSTIBLE
   nombre: FUEL PUMP PAD PLUG

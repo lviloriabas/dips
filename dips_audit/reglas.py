@@ -11,6 +11,7 @@ from rapidfuzz.distance import Levenshtein
 from .discrepancias import Discrepancias
 from .estados import ACTIVOS
 from .inventario import cruzar
+from .limites_declarados import extraer_limites
 from .partes import es_squib, verificar_squib
 from .referencias import EntradaCatalogo, Limite, Variante
 from .rir import solo_rir
@@ -236,6 +237,42 @@ def _ventana(dip: dict, entrada: EntradaCatalogo | None) -> tuple[Variante, Limi
     return None
 
 
+def _intervalo_exacto(dip: dict, variante: Variante, ctx: Contexto, r: ResultadoReglas) -> None:
+    """Contrasta el intervalo visible y cada valor de Scheduling con la misma fila vigente."""
+    esperados = {l.unidad: l.valor for l in variante.limites}
+    referencia = " o ".join(map(str, variante.limites))
+    valores = [(dip["unidad"], dip["intervalo"])]
+    icam = dip.get("icam_intervalos") or []
+    unidades_icam = set()
+    for i in icam:
+        unidad = _UNIDAD_PARAMETRO.get((i.get("parameter") or "").upper())
+        if unidad and i.get("value") is not None:
+            unidades_icam.add(unidad)
+            valores.append((unidad, i["value"]))
+
+    diferencia = ""
+    plazo = extraer_limites(dip.get("descripcion")).plazo
+    if plazo and {(l.unidad, l.valor) for l in plazo[1]} != set(esperados.items()):
+        diferencia = f" La descripción indica {' o '.join(map(str, plazo[1]))}."
+
+    distintos = [f"{_fmt(v)} {u}" for u, v in dict.fromkeys(valores) if esperados.get(u) != v]
+    faltan = [l for l in variante.limites if icam and l.unidad not in unidades_icam]
+    r.intervalo_ok = not distintos and not faltan
+    r.variante = variante.nombre
+    if distintos:
+        r.agregar(ctx, "intervalo_distinto_a_referencia", "Incorrect DIP Interval",
+                  f"T/A con {' y '.join(distintos)}. La referencia exige {referencia}.{diferencia}")
+    if faltan:
+        r.agregar(ctx, "limite_faltante", "Incorrect DIP Interval",
+                  f"T/A sin valor verificable para {' ni '.join(l.unidad for l in faltan)}. "
+                  f"La referencia exige {referencia}."
+                  + ("" if distintos else diferencia))
+    if r.intervalo_ok and diferencia:
+        r.manuales.append(f"La referencia exige {referencia}.{diferencia}")
+    if not icam and len(esperados) > 1:
+        r.manuales.append(f"Verificar límite dual en ICAM: {referencia} (lo que ocurra primero).")
+
+
 def regla_intervalo(dip: dict, entrada: EntradaCatalogo, ctx: Contexto, r: ResultadoReglas) -> None:
     if solo_rir(dip):
         return
@@ -286,6 +323,9 @@ def regla_intervalo(dip: dict, entrada: EntradaCatalogo, ctx: Contexto, r: Resul
                           "intervalo de cualquier flota.")
     if not aplicables:
         r.manuales.append(f"La referencia no define intervalo para la flota {flota}.")
+        return
+    if entrada.intervalo_exacto and len(aplicables) == 1:
+        _intervalo_exacto(dip, aplicables[0], ctx, r)
         return
 
     coincidentes: list[tuple[Variante, Limite]] = []

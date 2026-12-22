@@ -56,6 +56,7 @@ tipos:
     reglas:
       intervalo_excedido:                POSIBLE DISCREPANCIA     # mayor que el TA de la referencia
       intervalo_menor:                   OK # menor que el TA de la referencia
+      intervalo_distinto_a_referencia:   POSIBLE DISCREPANCIA  # ítems con intervalo_exacto en el catálogo
       intervalo_cero:                    POSIBLE DISCREPANCIA  # T/A con intervalo 0
       tipo_intervalo_incorrecto:         POSIBLE DISCREPANCIA     # días en vez de FH/FC, etc.
       variante_condicional:              OK # coincide con una condición de la referencia (p. ej. PSI)

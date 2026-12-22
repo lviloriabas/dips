@@ -364,7 +364,7 @@ Archivos: `dips_audit/reglas.py` y `dips_audit/auditor.py`. Se aplica a todo DIP
 
 | Qué se revisa | Cómo |
 | --- | --- |
-| Intervalo | Se compara con el TA de la tabla (o la variante que corresponda a la flota o la presión). Mayor (si de verdad vence después: con el Start de ICAM, uno que empieza antes de la apertura y vence dentro del TA no se marca) o en otra unidad -> posible discrepancia; menor -> OK |
+| Intervalo | Se compara con el TA de la tabla o la variante de flota o presión. Si vence después del plazo o usa otra unidad, es posible discrepancia. Un intervalo menor queda OK salvo en ítems con `intervalo_exacto`. |
 | Start del T/A | Ver abajo (**Incorrect DIP Start Values**) |
 | Due date | Debe ser el Start del T/A en ICAM más el intervalo (1 día de tolerancia); sin ICAM, la apertura más el intervalo (o la apertura + A en un T/A en días armado con la ventana "AFTER A, BEFORE B"). En ítems con vencimiento (UNTIL DUE DATE) no se cuenta por intervalo: el due date no puede pasar la fecha que dice la descripción. En generators de oxígeno, la fecha es la del PDF de inventario (ver abajo) |
 | DIP vencido | Un DIP abierto con due date anterior al **momento de la auditoría** (día y hora) es una posible discrepancia. Un due date sin hora vence al final del día |
@@ -444,6 +444,8 @@ El intervalo de la RIR sale de su página en ICAM (Scheduling). Si no se pudo le
 La tabla pide RIR en freno de parqueo (1 día), DPI (100 FH), VCD seal (1 día), mensajes long time (200 FH), short time, EGT (50 FH) y sellante de ventanas (2 días). Un RIR **más seguido** que el de la tabla (cada 1 día cuando pide 2) es más conservador: OK. Se acepta que el T/A empiece días después del RIR, tanto en límites DAY como MONTH. Si el RIR calendario empieza después del T/A, se conserva la posible discrepancia. Un Start del RIR que difiere del T/A solo por redondeo (50890.3 y 50890.29) no se marca; las demás diferencias en FH/FC siguen revisándose.
 
 **Límite dual de la tabla.** Si la tabla pide "45 DAYS OR 225 FC" y se leyó ICAM, el T/A debe tener los dos límites (`limite_faltante`); sin ICAM queda para verificar.
+
+**Cambio de toberas.** La entrada `TOBERAS_COMBUSTIBLE` tiene `intervalo_exacto: true`. Se comparan con la fila vigente el intervalo del Excel y cada valor disponible en Scheduling. Una diferencia, incluso a la baja, genera `intervalo_distinto_a_referencia`. El plazo de la descripción se muestra como contexto cuando difiere. En T40S009UHWG el Excel indica 3 días, la tabla exige 45 días o 225 FC y la descripción indica 20 días o 100 FC.
 
 **Generators de oxígeno (FCD 3500-0018C-JIC).** El vencimiento de cada generator está en el PDF de inventario adjunto (Oxygen Generators Inventory): un formulario con Position, PN, SN, Manufac. Date, Exp. Date y DIP Barcode. Archivo: `dips_audit/inventario.py`; en el catálogo, `inventario: true`.
 

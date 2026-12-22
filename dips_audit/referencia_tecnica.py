@@ -120,6 +120,7 @@ _REV_Y_FECHA = re.compile(rf"{_REV}[^A-Z0-9]{{0,6}}(?:DATED?|OF|DE|DEL)?\W{{0,3}
 _FECHA_Y_REV = re.compile(rf"({_FECHA})[^A-Z0-9]{{0,6}}{_REV}", re.I)
 _REV_NO_FECHA = re.compile(rf"\bREV(?:ISION)?\s*NO\.?\s*/\s*DATE\s*:?\s*(\d+)\s*/\s*({_FECHA})",
                            re.I)
+_SEPARADOR_REF = re.compile(r"\bREF(?:ERENCE)?\s*[:.]\s*", re.I)
 
 
 def _tipo_manual(sigla: str) -> str:
@@ -181,6 +182,13 @@ def buscar_referencia(*textos: object) -> ReferenciaEncontrada:
             elif m:
                 r.manual = f"{re.sub(r'\s+', ' ', m.group(1)).upper()} {m.group(2).upper()}"
                 r.tipo = _tipo_manual(m.group(1))
+        # Una descripción puede citar varios documentos con revisiones distintas.
+        # Si la cita está delimitada, tomar solo la revisión de ese documento.
+        if r.manual and _SEPARADOR_REF.search(t):
+            for cita in _SEPARADOR_REF.split(t):
+                if r.manual in extraer_codigos(cita):
+                    t = cita
+                    break
         if r.fecha is None:
             m = _REV_NO_FECHA.search(t) or _REV_Y_FECHA.search(t)
             if m:

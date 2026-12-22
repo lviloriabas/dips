@@ -186,6 +186,17 @@ def test_buscar_referencia(texto, esperado, falta):
     assert str(r) == esperado and r.faltantes == falta
 
 
+@pytest.mark.parametrize("revision, esperado", [
+    ("REV.1 DATE: 31-Dec-25", "EC 7300-0132, REV 1, 31-DEC-25"),
+    ("", "EC 7300-0132"),
+])
+def test_ecra_no_hereda_revision_del_cnr(revision, esperado):
+    """T40S009UHWG cita el CNR antes de la ECRA de las toberas."""
+    texto = ("Per CFM recommendation REF: CNR_20261221115 REV.0 DATE: 21-Dec-2026 "
+             f"and REF. ECRA 7300-0132C {revision}, open DIP for 20 days or 100 FC")
+    assert str(buscar_referencia(texto)) == esperado
+
+
 @pytest.mark.parametrize("texto, tipo, exigidos", [
     ("per AMM TASK 27-31-00-820-801", "AMM", []),
     ("SRM 51-10-05-0G-0", "SRM", []),
