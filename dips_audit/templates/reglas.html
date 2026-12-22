@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block titulo %}Reglas{% endblock %}
+{% block cuerpo %}
+<small>CONFIGURACIÓN ACTUAL</small>
+<h1>Reglas de auditoría</h1>
+<p>{{ catalogo.reglas|length }} reglas en {{ catalogo.tipos|length }} categorías. El estado incluye la activación de la categoría.</p>
+<details class="caja interior"><summary>Cómo incorporar una regla</summary>
+<p>Define la condición en <code>dips_audit/reglas_adicionales.py</code> y registra su código, categoría y severidad en <code>config/discrepancias.yaml</code>. Consulta el ejemplo en <code>docs/panel.md</code>.</p></details>
+<div class="linea seccion"><input type="search" id="buscar" placeholder="Buscar código, categoría o severidad" aria-label="Buscar reglas">
+<select id="estado" aria-label="Estado"><option value="">Todas</option><option>Activa</option><option>Inactiva</option></select>
+<span id="cantidad" aria-live="polite"></span></div>
+<div class="caja tabla"><table><thead><tr><th>Código</th><th>Categoría</th><th>Etapa</th><th>Severidad configurada</th><th>Estado</th></tr></thead>
+<tbody id="reglas">{% for regla in catalogo.reglas.values() %}
+<tr><td><code>{{ regla.codigo }}</code></td><td>{{ regla.tipo }}</td><td>{{ etapa(regla.codigo) }}</td><td><span class="etiqueta" data-estado="{{ regla.severidad }}">{{ regla.severidad }}</span></td><td>{{ 'Activa' if catalogo.activa(regla.codigo) else 'Inactiva' }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% endblock %}

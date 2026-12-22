@@ -9,41 +9,47 @@ from datetime import date
 
 # Errores de escritura y sinónimos frecuentes en el histórico. Se aplican sobre
 # texto ya normalizado (mayúsculas, sin acentos, puntuación convertida a espacios).
-_SINONIMOS: list[tuple[str, str]] = [
-    (r"\bFIRT\b", "FIRST"),
-    (r"\bFIRTS\b", "FIRST"),
-    (r"\bOXIGEN\b", "OXYGEN"),
-    (r"\bOXIGENO\b", "OXYGEN"),
-    (r"\bOXY\b", "OXYGEN"),
-    (r"\bO2\b", "OXYGEN"),
-    (r"\bPREESURE\b", "PRESSURE"),
-    (r"\bBELLOW\b", "BELOW"),
-    (r"\bCERTICATE\b", "CERTIFICATE"),
-    (r"\bCERTIFICTE\b", "CERTIFICATE"),
-    (r"\bCERTIFICADO\b", "CERTIFICATE"),
-    (r"\bFUMIGACION\b", "FUMIGATION"),
-    (r"\bMEDICAL KID\b", "MEDICAL KIT"),
-    (r"\bAID KID\b", "AID KIT"),
-    (r"\bTRANSMITER\b", "TRANSMITTER"),
-    (r"\bLIGHTING STRIKE\b", "LIGHTNING STRIKE"),
-    (r"\bBREAK\b", "BRAKE"),
-    (r"\bEXTINTOR\b", "EXTINGUISHER"),
-    (r"\bEXTINGUIHSER\b", "EXTINGUISHER"),
-    (r"\bEXTINGUISHERS\b", "EXTINGUISHER"),
-    (r"\bFIRE EXT\b", "FIRE EXTINGUISHER"),
-    (r"\bSQUIBS\b", "SQUIB"),
-    (r"\bRE TENSION\b", "RETENSION"),
-    (r"\bLIFE VEST\b|\bLIVEVEST\b|\bLIFE JACKET\b|\bLIFEJACKET\b", "LIFEVEST"),
-    (r"\bTIRES\b|\bTYRES?\b", "TIRE"),
-    (r"\bBRAKES\b", "BRAKE"),
-    (r"\bSTRUTS\b", "STRUT"),
-    (r"\bUNIVERSIAL\b|\bUNIVERVAL\b|\bUNIVERSAL\b", "UNIVERSAL"),
-    (r"\bCOMMPRESED\b|\bCOMPRESED\b", "COMPRESSED"),
-    (r"\bWIGHT\b", "WEIGHT"),
-    # Siglas pegadas a su número: ELT2 -> ELT 2, FAK1 -> FAK 1, MLG3 -> MLG 3.
-    (r"\b(ELT|FAK|EMK|UPK|MLG|NLG|ENG|POB)(\d)\b", r"\1 \2"),
-]
-_SINONIMOS_RE = [(re.compile(p), r) for p, r in _SINONIMOS]
+_SINONIMOS = {
+    "FIRT": "FIRST",
+    "FIRTS": "FIRST",
+    "OXIGEN": "OXYGEN",
+    "OXIGENO": "OXYGEN",
+    "OXY": "OXYGEN",
+    "O2": "OXYGEN",
+    "PREESURE": "PRESSURE",
+    "BELLOW": "BELOW",
+    "CERTICATE": "CERTIFICATE",
+    "CERTIFICTE": "CERTIFICATE",
+    "CERTIFICADO": "CERTIFICATE",
+    "FUMIGACION": "FUMIGATION",
+    "MEDICAL KID": "MEDICAL KIT",
+    "AID KID": "AID KIT",
+    "TRANSMITER": "TRANSMITTER",
+    "LIGHTING STRIKE": "LIGHTNING STRIKE",
+    "BREAK": "BRAKE",
+    "EXTINTOR": "EXTINGUISHER",
+    "EXTINGUIHSER": "EXTINGUISHER",
+    "EXTINGUISHERS": "EXTINGUISHER",
+    "FIRE EXT": "FIRE EXTINGUISHER",
+    "SQUIBS": "SQUIB",
+    "RE TENSION": "RETENSION",
+    "LIFE VEST": "LIFEVEST",
+    "LIVEVEST": "LIFEVEST",
+    "LIFE JACKET": "LIFEVEST",
+    "LIFEJACKET": "LIFEVEST",
+    "TIRES": "TIRE",
+    "TYRE": "TIRE",
+    "TYRES": "TIRE",
+    "BRAKES": "BRAKE",
+    "STRUTS": "STRUT",
+    "UNIVERSIAL": "UNIVERSAL",
+    "UNIVERVAL": "UNIVERSAL",
+    "UNIVERSAL": "UNIVERSAL",
+    "COMMPRESED": "COMPRESSED",
+    "COMPRESED": "COMPRESSED",
+    "WIGHT": "WEIGHT",
+}
+_SIGLA_NUMERADA = re.compile(r"\b(ELT|FAK|EMK|UPK|MLG|NLG|ENG|POB)(\d)\b")
 _SIGLA_CON_PUNTOS = re.compile(r"\b(?:[A-Z]\.){2,}[A-Z]?\b\.?")
 
 MESES = {
@@ -67,10 +73,19 @@ def normalizar(texto: object) -> str:
     # Siglas escritas con puntos: P.O.B -> POB, E.L.T. -> ELT.
     t = _SIGLA_CON_PUNTOS.sub(lambda m: m.group(0).replace(".", ""), t)
     t = re.sub(r"[^A-Z0-9]+", " ", t)
-    t = re.sub(r"\s+", " ", t).strip()
-    for patron, reemplazo in _SINONIMOS_RE:
-        t = patron.sub(reemplazo, t)
-    return t
+    palabras = t.split()
+    salida = []
+    i = 0
+    while i < len(palabras):
+        # Los alias del catálogo tienen una o dos palabras. Prima la frase completa.
+        par = " ".join(palabras[i:i + 2])
+        if i + 1 < len(palabras) and par in _SINONIMOS:
+            salida.append(_SINONIMOS[par])
+            i += 2
+        else:
+            salida.append(_SINONIMOS.get(palabras[i], palabras[i]))
+            i += 1
+    return _SIGLA_NUMERADA.sub(r"\1 \2", " ".join(salida))
 
 
 def contiene_frase(texto_normalizado: str, frase: str) -> bool:

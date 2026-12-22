@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from contextlib import closing
+from itertools import chain, islice
+from typing import BinaryIO
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from pathlib import Path
@@ -193,21 +196,25 @@ def cargar_export(ruta: Path, hoja: str | list[str] | None = None) -> Lote:
     ruta = Path(ruta)
     if isinstance(hoja, list):
         return _cargar_varias_hojas(ruta, hoja)
-    wb = openpyxl.load_workbook(ruta, data_only=True, read_only=True)
-    hojas = [hoja] if hoja else wb.sheetnames
-    if hoja and hoja not in wb.sheetnames:
-        raise ErrorCarga(f"La hoja '{hoja}' no existe. Hojas: {', '.join(wb.sheetnames)}")
-    for nombre in hojas:
-        filas = list(wb[nombre].iter_rows(values_only=True))
-        i = _buscar_encabezado(filas)
-        if i is not None:
-            break
-    else:
-        wb.close()
-        raise ErrorCarga("No se encontró una hoja con las columnas 'Fault Barcode' y 'Fault Name'.")
-    wb.close()
+    return cargar_libro(ruta, ruta, hoja)
 
-    encabezado = [parse_texto(v) or f"Columna {n + 1}" for n, v in enumerate(filas[i])]
+
+def cargar_libro(origen: BinaryIO | Path, ruta: Path, hoja: str | None = None) -> Lote:
+    """Permite procesar archivos subidos sin escribir una segunda copia del original."""
+    with closing(openpyxl.load_workbook(origen, data_only=True, read_only=True)) as wb:
+        if hoja and hoja not in wb.sheetnames:
+            raise ErrorCarga(f"La hoja '{hoja}' no existe. Hojas: {', '.join(wb.sheetnames)}")
+        for nombre in ([hoja] if hoja else wb.sheetnames):
+            filas = wb[nombre].iter_rows(values_only=True)
+            inicio = list(islice(filas, 20))
+            i = _buscar_encabezado(inicio)
+            if i is not None:
+                return _leer_hoja(ruta, nombre, i, inicio[i], chain(inicio[i + 1:], filas))
+        raise ErrorCarga("No se encontró una hoja con las columnas 'Fault Barcode' y 'Fault Name'.")
+
+
+def _leer_hoja(ruta: Path, nombre: str, i: int, titulos: tuple, filas) -> Lote:
+    encabezado = [parse_texto(v) or f"Columna {n + 1}" for n, v in enumerate(titulos)]
     # Encabezados repetidos: se numeran para no perder columnas.
     vistos: dict[str, int] = {}
     for n, e in enumerate(encabezado):
@@ -218,7 +225,7 @@ def cargar_export(ruta: Path, hoja: str | list[str] | None = None) -> Lote:
             vistos[e] = 1
     col_barcode = next(n for n, e in enumerate(encabezado) if e.lower() == "fault barcode")
     cuerpo, numeros_fila, vistos_barcode, repetidos = [], [], set(), 0
-    for n, f in enumerate(filas[i + 1:], start=i + 2):  # n = número de fila en Excel
+    for n, f in enumerate(filas, start=i + 2):  # n = número de fila en Excel
         f = (list(f) + [None] * len(encabezado))[:len(encabezado)]
         barcode = parse_texto(f[col_barcode])
         if not barcode:

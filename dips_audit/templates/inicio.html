@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block titulo %}Nueva auditoría{% endblock %}
+{% block cuerpo %}
+<small>PASO {{ '2' if lote else '1' }} DE 2</small>
+<h1>{{ 'Confirma los datos' if lote else 'Nueva auditoría' }}</h1>
+{% if error %}<p class="aviso" role="alert">{{ error }}</p>{% endif %}
+{% if not lote %}
+<p>Importa el reporte de DIPs para revisar los datos antes de auditarlos.</p>
+<div class="columnas">
+<form class="caja interior" action="/cargar" method="post" enctype="multipart/form-data" data-espera="Validando el libro…">
+  <input type="hidden" name="token" value="{{ token }}">
+  <label class="zona">
+    <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+      <path d="M9 32v6q0 3 3 3h24q3 0 3-3v-6M24 32V7M14 17 24 7l10 10"/>
+    </svg>
+    <strong id="nombre">Arrastra el Excel aquí</strong>
+    <span id="elegir">o selecciona un archivo</span><span>.xlsx · Envío de hasta 32 MB</span>
+    <input required type="file" name="archivo" accept=".xlsx" aria-label="Reporte de DIPs">
+  </label>
+  <div class="linea"><label>Hoja <span>(opcional)</span><input name="hoja" placeholder="Detección automática"></label>
+  <button>Revisar datos →</button></div>
+</form>
+<aside class="interior"><h2>Antes de empezar</h2>
+  <h3>01 &nbsp; Prepara el reporte</h3><p>Usa el Excel de DIPs con Fault Barcode, Fault Name, Aircraft, Fault Status, DIP Interval e Interval Type.</p>
+  <h3>02 &nbsp; Revisa la selección</h3><p>Verás los primeros DIPs y los avisos de carga. Podrás elegir la fecha y consultar ICAM.</p>
+  <a href="/reglas">Consultar reglas →</a>
+</aside></div>
+<div class="linea seccion"><h2>Auditorías recientes</h2><a href="/historial">Ver historial →</a></div>
+{% include 'listado.html' %}
+{% else %}
+<p>{{ lote.ruta.name }} · Hoja {{ lote.hoja }} · {{ lote.datos|length }} DIPs</p>
+{% for nota in lote.notas %}<p class="aviso">{{ nota }}</p>{% endfor %}
+<h2>Primeros {{ muestra|length }} DIPs</h2>
+<div class="caja tabla"><table><thead><tr><th>Fila</th><th>Barcode</th><th>Aeronave</th><th>Fault Name</th><th>Estado</th></tr></thead>
+<tbody>{% for d in muestra %}<tr><td>{{ d.fila }}</td><td>{{ d.barcode }}</td><td>{{ d.avion }}</td><td>{{ d.nombre }}</td><td>{{ d.estado }}</td></tr>{% endfor %}</tbody></table></div>
+<form class="caja interior seccion" action="/auditar" method="post" data-espera="Auditando… Si Edge solicita iniciar sesión, continúa allí.">
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="clave" value="{{ clave }}">
+<h2>Opciones de auditoría</h2>
+<p>Se consultará SharePoint para actualizar las referencias. Si se abre Edge, inicia sesión allí.</p>
+<label><input type="checkbox" name="local"> Usar solo la copia local de referencias (puede estar desactualizada)</label>
+<label><input type="checkbox" name="icam"> Completar con ICAM para aplicar más verificaciones</label>
+<label>Fecha de auditoría (por defecto, ahora)<input type="datetime-local" name="fecha"></label>
+<div class="linea"><a href="/">Cambiar archivo</a><button>Auditar {{ lote.datos|length }} DIPs →</button></div>
+</form>
+{% endif %}
+{% endblock %}

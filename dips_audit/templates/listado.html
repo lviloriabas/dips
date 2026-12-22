@@ -1,0 +1,9 @@
+{% if recientes %}
+<div class="caja tabla"><table>
+<thead><tr><th>Archivo</th><th>Fecha de auditoría</th><th>DIPs</th><th>Posibles discrepancias</th><th></th></tr></thead>
+<tbody>{% for r in recientes %}
+<tr><td><a href="{{ url_for('resultados', clave=r.id) }}">{{ r.archivo }}</a></td><td>{{ r.fecha|replace('T',' · ') }}</td>
+<td>{{ r.total }}</td><td>{{ r.conteos.get('POSIBLE DISCREPANCIA',0) }}</td>
+<td><a href="{{ url_for('excel',clave=r.id) }}">Excel ↓</a></td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p class="caja vacio">Aquí aparecerán las auditorías que completes en este equipo.</p>{% endif %}

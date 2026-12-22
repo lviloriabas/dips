@@ -12,6 +12,7 @@ import pandas as pd
 import yaml
 
 from .asociacion import Asociacion, asociar, asociar_por_codigos, similares_en_tabla
+from . import reglas_adicionales
 from .cargador import Lote, cargar_export, completar_con_icam
 from .discrepancias import Discrepancias, cargar_discrepancias, validar_cobertura
 from .referencia_tecnica import (IndiceReferencias, buscar_referencia, cita_barcode, cita_mgm,
@@ -211,6 +212,7 @@ class Auditor:
                 r.agregar(ctx, "sn_repetido", "Incorrect S/N",
                           f"S/N repetido en otro DIP que estuvo abierto al mismo tiempo: "
                           f"{', '.join(sn_repetidos[i])}.")
+            reglas_adicionales.revisar(dip, asoc.entrada, ctx, r)
             self._por_error(dip, ctx, r)
             marcas = dip.get("auditoria_manual") or dip.get("marcas_auditdip")
             if marcas:

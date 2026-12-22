@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block titulo %}Referencias{% endblock %}
+{% block cuerpo %}
+<small>COPIA LOCAL · {{ archivo }}</small>
+<h1>Referencias</h1>
+<p>Explora el catálogo actual por tipo de DIP. La copia local puede diferir de la usada en una auditoría anterior.</p>
+<form class="linea seccion">
+<input type="search" name="q" value="{{ q }}" placeholder="Escribe un Fault Name para comparar" aria-label="Fault Name">
+<select name="tipo" aria-label="Tipo de DIP">
+{% for t in tipos %}<option value="{{ t }}" {% if t==tipo %}selected{% endif %}>{{ t or 'Sin tipo de DIP' }}</option>{% endfor %}
+</select>
+<button>Consultar</button><a href="/referencias">Limpiar</a></form>
+{% if q %}<p class="aviso">Comparación exploratoria por similitud de texto. Las tres opciones más cercanas pueden ser incorrectas. La puntuación no indica probabilidad ni modifica la auditoría.</p>{% endif %}
+<p>{{ opciones|length }} entradas</p>
+<div class="caja tabla"><table><thead><tr>{% if q %}<th>Similitud</th>{% endif %}<th>Entrada</th><th>Fila</th><th>Descripción</th><th>Referencia técnica</th><th>T/A</th><th>RIR</th></tr></thead>
+<tbody>{% for e, valor in opciones %}{% for f in e.referencias %}
+<tr>{% if q %}<td>{{ '%.3f'|format(valor) }}</td>{% endif %}<td>{{ e.nombre }}</td><td>{{ f.fila }}</td><td>{{ f.descripcion }}</td><td>{{ f.referencias }}</td><td>{{ f.ta }}</td><td>{{ f.rir }}</td></tr>
+{% endfor %}{% endfor %}</tbody></table></div>
+{% endblock %}

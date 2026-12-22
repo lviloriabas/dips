@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block titulo %}Resultados{% endblock %}
+{% block cuerpo %}
+<a href="/historial">← Historial</a>
+<div class="linea"><h1>Resultados</h1><a class="boton" href="{{ url_for('excel',clave=r.id) }}">Descargar Excel ↓</a></div>
+<p>{{ r.archivo }} · {{ r.hoja }} · {{ r.fecha|replace('T',' ') }} · {{ r.fuente }}</p>
+{% if r.avisos %}<details class="aviso" open><summary>{{ r.avisos|length }} avisos de auditoría</summary>
+{% for nota in r.avisos %}<div>{{ nota }}</div>{% endfor %}</details>{% endif %}
+<div class="metricas">
+{% for nombre, n in [('', r.total)] + r.conteos.items()|list %}
+<a class="caja {{ 'actual' if estado==nombre }}" href="{{ url_for('resultados',clave=r.id, estado=nombre,q=q) }}">
+  <span>{{ nombre or 'TODOS LOS DIPS' }}</span><b>{{ n }}</b>
+  {% if nombre %}<progress aria-label="{{ nombre }}" max="{{ r.total }}" value="{{ n }}"></progress> {{ (100*n/r.total)|round(1) }}%{% endif %}
+</a>{% endfor %}
+</div>
+<form class="linea seccion"><input type="hidden" name="estado" value="{{ estado }}">
+<input type="search" name="q" aria-label="Buscar DIPs" placeholder="Barcode, aeronave o Fault Name" value="{{ q }}"><button>Buscar</button>
+<a href="{{ url_for('resultados',clave=r.id) }}">Limpiar</a></form>
+<p>{{ total }} coincidencias · Selecciona un barcode para ver el detalle.</p>
+<div class="caja tabla"><table><thead><tr><th>Barcode</th><th>Aeronave</th><th>Fault Name</th><th>Auditoría</th><th>Resultado</th></tr></thead>
+<tbody>{% for f in filas %}
+<tr><td><button class="enlace" data-detalle="{{ url_for('detalle',clave=r.id,fila=f['Fila Excel']) }}">{{ f['Fault Barcode'] }}</button>
+<template><small>FILA {{ f['Fila Excel'] }} · {{ f.Aircraft }}</small><h2>{{ f['Fault Barcode'] }}</h2><p>{{ f['Fault Name'] }}</p>
+{% for k in ['RESULTADO','ESTADO APERTURA','ESTADO CIERRE','REFERENCIA ASOCIADA','TA SEGÚN REFERENCIA','COMENTARIO SUGERIDO','VERIFICACIÓN MANUAL'] %}
+{% if f[k] %}<h3>{{ k }}</h3><div class="texto">{{ f[k] }}</div>{% endif %}{% endfor %}<h3>HALLAZGOS</h3></template>
+</td><td>{{ f.Aircraft }}</td><td>{{ f['Fault Name'] }}</td><td>{{ f['AUDITORÍA'] }}</td><td><span class="etiqueta" data-estado="{{ f.RESULTADO }}">{{ f.RESULTADO }}</span></td></tr>
+{% endfor %}</tbody></table></div>
+<div class="linea seccion">
+{% if numero>1 %}<a href="{{ url_for('resultados',clave=r.id,estado=estado,q=q,p=numero-1) }}">← Anterior</a>{% endif %}
+<span>Página {{ numero }}</span>
+{% if numero*30<total %}<a href="{{ url_for('resultados',clave=r.id,estado=estado,q=q,p=numero+1) }}">Siguiente →</a>{% endif %}
+</div>
+{% endblock %}

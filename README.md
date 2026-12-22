@@ -20,6 +20,17 @@ lo conserva en `.venv-incompatible-...` y crea uno nuevo con la versión correct
 
 Si la PC tiene git, al abrir `auditar.bat`, `comparar.bat` o `filtrar.bat` el programa avisa cuando hay una versión más nueva en GitHub y pregunta si se actualiza.
 
+## Panel en el navegador
+
+Después de ejecutar `setup.bat`, abra `panel.bat`. Seleccione un Excel, compruebe
+la vista previa y elija **Auditar**. El panel muestra resultados por estado,
+permite buscar por barcode, aeronave o Fault Name y conserva el historial en
+`salida/panel/`. Para ver los hallazgos, seleccione el barcode.
+
+**Referencias** permite comparar un Fault Name con la tabla local vigente.
+**Reglas** muestra las categorías, la etapa y la severidad configurada.
+Consulte [operación, comparación y extensión del panel](docs/panel.md).
+
 ## Uso
 
 | Acción | Cómo | Resultado |
